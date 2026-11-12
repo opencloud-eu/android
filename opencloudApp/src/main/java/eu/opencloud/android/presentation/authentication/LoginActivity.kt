@@ -882,6 +882,30 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         }
     }
 
+    /**
+     * Whether the login browser tab should be ephemeral (no cookies shared with the normal browser).
+     *
+     * - Only account on the device (or none yet): shared session, so an existing IDP session
+     *   (SSO, MFA already done) can be reused, both when adding it and when re-logging in later.
+     * - Other accounts exist: ephemeral, because a shared session could silently hand back an account
+     *   that is already signed in there - when adding another account, or re-logging in one of several.
+     *
+     * Browsers without ephemeral support (e.g. Chrome < 136, Firefox) ignore this and open a normal tab.
+     */
+    private fun shouldUseEphemeralBrowserSession(): Boolean {
+        val accountsOnDevice = getAccounts(this).toList()
+
+        val isReLogin = loginAction != ACTION_CREATE
+        val otherAccounts = if (isReLogin) {
+            // The account being re-logged-in is already on the device, it doesn't count as another one
+            accountsOnDevice.filter { it.name != userAccount?.name }
+        } else {
+            accountsOnDevice
+        }
+
+        return otherAccounts.isNotEmpty()
+    }
+
     private fun performGetAuthorizationCodeRequest(
         authorizationEndpoint: Uri,
         clientId: String = getString(R.string.oauth2_client_id),
@@ -894,6 +918,9 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         Timber.d("A browser should be opened now to authenticate this user.")
 
         val customTabsBuilder: CustomTabsIntent.Builder = CustomTabsIntent.Builder()
+        val ephemeral = shouldUseEphemeralBrowserSession()
+        Timber.d("Custom Tab: requesting ephemeral browsing=$ephemeral")
+        customTabsBuilder.setEphemeralBrowsingEnabled(ephemeral)
         val customTabsIntent: CustomTabsIntent = customTabsBuilder.build()
 
         // Add flags to improve compatibility with Firefox and other browsers
@@ -939,17 +966,15 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         }
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent?.let {
-            Timber.d("onNewIntent received with data: ${it.data.withoutQuery()}")
-            if (!::binding.isInitialized) {
-                Timber.w("onNewIntent received before binding initialized, ignoring OAuth response")
-                return
-            }
-            setIntent(it)
-            handleGetAuthorizationCodeResponse(it)
+        Timber.d("onNewIntent received with data: ${intent.data.withoutQuery()}")
+        if (!::binding.isInitialized) {
+            Timber.w("onNewIntent received before binding initialized, ignoring OAuth response")
+            return
         }
+        setIntent(intent)
+        handleGetAuthorizationCodeResponse(intent)
     }
 
     private fun handleGetAuthorizationCodeResponse(intent: Intent) {
