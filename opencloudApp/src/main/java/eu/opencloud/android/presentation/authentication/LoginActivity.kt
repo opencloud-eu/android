@@ -170,7 +170,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        Timber.d("onCreate called with intent data: ${intent.data}, isTaskRoot: $isTaskRoot")
+        Timber.d("onCreate called with intent data: ${intent.data.withoutQuery()}, isTaskRoot: $isTaskRoot")
 
         if (handleOAuthRedirectOnCreate()) return
 
@@ -912,7 +912,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         intent?.let {
-            Timber.d("onNewIntent received with data: ${it.data}")
+            Timber.d("onNewIntent received with data: ${it.data.withoutQuery()}")
             if (!::binding.isInitialized) {
                 Timber.w("onNewIntent received before binding initialized, ignoring OAuth response")
                 return
@@ -932,7 +932,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
             finish()
         } else {
             if (authorizationCode != null) {
-                Timber.d("Authorization code received [$authorizationCode]. Let's exchange it for access token")
+                Timber.d("Authorization code received. Let's exchange it for access token")
                 exchangeAuthorizationCodeForTokens(authorizationCode)
             } else {
                 val authorizationError = intent.data?.getQueryParameter("error")
@@ -1016,7 +1016,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
             when (val uiResult = it.peekContent()) {
                 is UIResult.Loading -> {}
                 is UIResult.Success -> {
-                    Timber.d("Tokens received ${uiResult.data}, trying to login, creating account and adding it to account manager")
+                    Timber.d("Tokens received, trying to login, creating account and adding it to account manager")
                     val tokenResponse = uiResult.data ?: return@observe
 
                     // Extract preferred_username from id_token for login_hint on re-login
@@ -1396,6 +1396,11 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         val prefs = getSharedPreferences("auth_state", android.content.Context.MODE_PRIVATE)
         prefs.edit().clear().apply()
     }
+
+    /**
+     * The OAuth redirect carries the authorization code and state in its query, so log the URI without it.
+     */
+    private fun Uri?.withoutQuery(): Uri? = this?.buildUpon()?.clearQuery()?.build()
 
     /**
      * Extract preferred_username from an OIDC id_token JWT.

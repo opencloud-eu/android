@@ -24,4 +24,9 @@ data class ClientRegistrationInfo(
     val clientSecret: String?,
     val clientIdIssuedAt: Int?,
     val clientSecretExpiration: Int,
-)
+) {
+    // Keep the client secret out of logs: data class toString() would print it.
+    override fun toString(): String =
+        "ClientRegistrationInfo(clientId=$clientId, clientSecret=${clientSecret?.let { "***" }}, " +
+            "clientIdIssuedAt=$clientIdIssuedAt, clientSecretExpiration=$clientSecretExpiration)"
+}
