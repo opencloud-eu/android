@@ -85,6 +85,7 @@ import eu.opencloud.android.extensions.collectLatestLifecycleFlow
 import eu.opencloud.android.extensions.filterMenuOptions
 import eu.opencloud.android.extensions.parseError
 import eu.opencloud.android.extensions.sendDownloadedFilesByShareSheet
+import eu.opencloud.android.extensions.openVaultInBrowser
 import eu.opencloud.android.extensions.SNACKBAR_DURATION_ERROR_MS
 import eu.opencloud.android.extensions.showErrorInSnackbar
 import eu.opencloud.android.extensions.showMessageInSnackbar
@@ -432,7 +433,7 @@ class MainFileListFragment : Fragment(),
 
         showOrHideFab(requireArguments().getParcelable(ARG_FILE_LIST_OPTION)!!, requireArguments().getParcelable(ARG_INITIAL_FOLDER_TO_DISPLAY)!!)
 
-        setFabMainContentDescription()
+        setFabMainContentDescription(false)
 
         setTextHintRootToolbar()
     }
@@ -1018,6 +1019,7 @@ class MainFileListFragment : Fragment(),
                 (newFileListOption.isSharedByLink() && currentFolder.remotePath != ROOT_PATH)
         if (!isFabSupportedView || isPickingAFolder() ||
             (!currentFolder.hasAddFilePermission && !currentFolder.hasAddSubdirectoriesPermission)) {
+            collapseFab()
             toggleFabVisibility(false)
         } else {
             toggleFabVisibility(true)
@@ -1067,12 +1069,7 @@ class MainFileListFragment : Fragment(),
                 fabMkdir.isFocusable = isFabExpanded()
                 fabNewfile.isFocusable = isFabExpanded()
                 fabNewshortcut.isFocusable = isFabExpanded()
-                if (fabMain.isExpanded) {
-                    binding.fabMain.findViewById<AddFloatingActionButton>(com.getbase.floatingactionbutton.R.id.fab_expand_menu_button)
-                        .contentDescription = getString(R.string.content_description_add_new_content_expanded)
-                } else {
-                    setFabMainContentDescription()
-                }
+                setFabMainContentDescription(fabMain.isExpanded)
             }
         }
     }
@@ -1130,6 +1127,7 @@ class MainFileListFragment : Fragment(),
     }
 
     fun collapseFab() {
+        val binding = _binding ?: return
         binding.apply {
             fabMain.collapse()
             fabUpload.isFocusable = false
@@ -1138,14 +1136,19 @@ class MainFileListFragment : Fragment(),
             fabNewfile.isFocusable = false
             fabNewshortcut.isFocusable = false
         }
-
+        setFabMainContentDescription(false)
     }
 
-    fun isFabExpanded() = binding.fabMain.isExpanded
+    fun isFabExpanded(): Boolean {
+        val binding = _binding ?: return false
+        return binding.fabMain.isVisible && binding.fabMain.isExpanded
+    }
 
-    fun setFabMainContentDescription() {
-        binding.fabMain.findViewById<AddFloatingActionButton>(com.getbase.floatingactionbutton.R.id.fab_expand_menu_button).contentDescription =
-            getString(R.string.content_description_add_new_content)
+    fun setFabMainContentDescription(expanded: Boolean) {
+        val resId = if (expanded) { R.string.content_description_add_new_content_expanded } else { R.string.content_description_add_new_content }
+        binding.fabMain.findViewById<AddFloatingActionButton>(
+            com.getbase.floatingactionbutton.R.id.fab_expand_menu_button
+        ).contentDescription = getString(resId)
     }
 
     private fun openBottomSheetToUploadFiles() {
@@ -1568,7 +1571,10 @@ class MainFileListFragment : Fragment(),
 
         val ocFile = ocFileWithSyncInfo.file
 
-        if (ocFile.isFolder) {
+        if (ocFile.isVault) {
+            // Vault folders are encrypted by the web vault app, so they are opened in the browser instead of being listed
+            requireActivity().openVaultInBrowser(ocFile.privateLink)
+        } else if (ocFile.isFolder) {
             mainFileListViewModel.updateFolderToDisplay(ocFile)
         } else { // Click on a file
             fileActions?.onFileClicked(ocFile)
@@ -1576,7 +1582,7 @@ class MainFileListFragment : Fragment(),
     }
 
     override fun onLongItemClick(position: Int): Boolean {
-        if (isPickingAFolder()) return false
+        if (isPickingAFolder() || !fileListAdapter.isSelectable(position)) return false
 
         if (actionMode == null) {
             actionMode = (requireActivity() as AppCompatActivity).startSupportActionMode(actionModeCallback)
