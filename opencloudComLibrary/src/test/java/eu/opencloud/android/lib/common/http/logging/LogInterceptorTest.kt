@@ -109,6 +109,24 @@ class LogInterceptorTest {
     }
 
     @Test
+    fun sharePasswordIsRedacted() {
+        val body = "path=%2Fa&shareType=3&password=the-password&permissions=1"
+
+        assertEquals(
+            "path=%2Fa&shareType=3&password=[redacted]&permissions=1",
+            LogInterceptor.redactBody(body, FORM_MEDIA_TYPE)
+        )
+    }
+
+    @Test
+    fun capabilityPasswordObjectIsNotRedacted() {
+        // Only string values are masked, the capabilities describe the password policy in an object
+        val body = """{"public":{"password":{"enforced":false}}}"""
+
+        assertEquals(body, LogInterceptor.redactBody(body, JSON_MEDIA_TYPE))
+    }
+
+    @Test
     fun durationStringFormatsSubSecondDuration() {
         assertEquals("duration(0h, 0min, 0s, 999ms)", formatDuration(999L))
     }
@@ -133,6 +151,8 @@ class LogInterceptorTest {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "application/json")
+                // Lowercase as in HTTP/2
+                .setHeader("set-cookie", "session=$NEW_SESSION_COOKIE; HttpOnly")
                 .setBody(
                     """{"access_token":"$ACCESS_TOKEN","expires_in":300,"refresh_token":"$NEW_REFRESH_TOKEN",""" +
                             """"id_token":"$ID_TOKEN","token_type":"Bearer"}"""
@@ -142,6 +162,7 @@ class LogInterceptorTest {
         val request = Request.Builder()
             .url(server.url("/token"))
             .header("Authorization", "Basic $CLIENT_AUTH")
+            .header("Cookie", "session=$SESSION_COOKIE")
             .post(
                 FormBody.Builder()
                     .add("grant_type", "refresh_token")
@@ -170,7 +191,11 @@ class LogInterceptorTest {
         private const val ID_TOKEN = "id-token-value"
         private const val CLIENT_SECRET = "client-secret-value"
         private const val CLIENT_AUTH = "Y2xpZW50OnNlY3JldA=="
-        private val SECRETS = listOf(ACCESS_TOKEN, REFRESH_TOKEN, NEW_REFRESH_TOKEN, ID_TOKEN, CLIENT_SECRET, CLIENT_AUTH)
+        private const val SESSION_COOKIE = "session-cookie-value"
+        private const val NEW_SESSION_COOKIE = "new-session-cookie-value"
+        private val SECRETS = listOf(
+            ACCESS_TOKEN, REFRESH_TOKEN, NEW_REFRESH_TOKEN, ID_TOKEN, CLIENT_SECRET, CLIENT_AUTH, SESSION_COOKIE, NEW_SESSION_COOKIE
+        )
         private val FORM_MEDIA_TYPE = "application/x-www-form-urlencoded".toMediaType()
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
     }

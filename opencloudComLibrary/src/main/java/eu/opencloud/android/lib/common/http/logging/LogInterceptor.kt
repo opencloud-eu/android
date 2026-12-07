@@ -25,6 +25,7 @@ package eu.opencloud.android.lib.common.http.logging
 
 import eu.opencloud.android.lib.common.http.HttpConstants.AUTHORIZATION_HEADER
 import eu.opencloud.android.lib.common.http.HttpConstants.CONTENT_TYPE_WWW_FORM
+import eu.opencloud.android.lib.common.http.HttpConstants.COOKIE_HEADER
 import eu.opencloud.android.lib.common.http.HttpConstants.OC_X_REQUEST_ID
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -92,8 +93,16 @@ class LogInterceptor : Interceptor {
             val authInfo = if (redactSecrets) REDACTED else authHeaderList[1]
             auxHeaders[AUTHORIZATION_HEADER] = "$authType $authInfo"
         }
-        return auxHeaders
+        return if (redactSecrets) {
+            auxHeaders.mapValues { (name, value) -> if (name.isCookieHeader()) REDACTED else value }
+        } else {
+            auxHeaders
+        }
     }
+
+    // HTTP/2 header names are lowercase
+    private fun String.isCookieHeader(): Boolean =
+        COOKIE_HEADERS.any { it.equals(this, ignoreCase = true) }
 
     private fun getRequestBodyString(requestBodyParam: RequestBody?): String? {
         requestBodyParam?.let { requestBody ->
@@ -183,21 +192,28 @@ class LogInterceptor : Interceptor {
     companion object {
         var httpLogsEnabled: Boolean = false
 
-        /** Hides the credentials (authorization header, OAuth tokens and client secrets) in the HTTP logs */
+        /**
+         * Hides the credentials (authorization header, cookies, OAuth tokens, client secrets and link passwords)
+         * in the HTTP logs
+         */
         var redactSecrets: Boolean = true
 
         private const val LIMIT_BODY_LOG: Long = 1000000
         private const val BINARY_OMITTED = "<-- Body end for response -- Binary -- Omitted:"
         private const val BYTES = "bytes -->"
         private const val REDACTED = "[redacted]"
+        private const val SET_COOKIE_HEADER = "Set-Cookie"
+        private val COOKIE_HEADERS = listOf(COOKIE_HEADER, SET_COOKIE_HEADER)
 
-        /** Token and client registration responses */
-        private val SECRET_JSON_FIELDS_REGEX =
-            Regex("(\"(?:access_token|refresh_token|id_token|client_secret)\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"")
+        /** Token and client registration responses, link passwords */
+        private val SECRET_JSON_FIELDS_REGEX = Regex(
+            "(\"(?:access_token|refresh_token|id_token|client_secret|password)\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\""
+        )
 
-        /** Token requests. The authorization code and the PKCE verifier are only sent here */
-        private val SECRET_FORM_FIELDS_REGEX =
-            Regex("((?:^|&)(?:access_token|refresh_token|id_token|client_secret|code|code_verifier)=)[^&]*")
+        /** Token requests and link shares. The authorization code and the PKCE verifier are only sent here */
+        private val SECRET_FORM_FIELDS_REGEX = Regex(
+            "((?:^|&)(?:access_token|refresh_token|id_token|client_secret|code|code_verifier|password)=)[^&]*"
+        )
 
         internal fun redactBody(body: String, contentType: MediaType?): String =
             if (contentType?.toString()?.contains(CONTENT_TYPE_WWW_FORM) == true) {

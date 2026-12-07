@@ -32,7 +32,7 @@
     <string name="device_protection_configuration_title">App security forced when device not protected</string>
     <string name="device_protection_configuration_description">Indicates if the app security when device is not protected is forced</string>
     <string name="redact_auth_header_logs_configuration_title">Redact credentials in HTTP logs</string>
-    <string name="redact_auth_header_logs_configuration_description">Indicates whether the credentials in HTTP requests and responses (authorization header, OAuth tokens and client secrets) are hidden in logs or not (NOTE: if logs are already enabled, they must be disabled and re-enabled for this option to work properly)</string>
+    <string name="redact_auth_header_logs_configuration_description">Indicates whether the credentials in HTTP requests and responses (authorization header, cookies, OAuth tokens, client secrets and link passwords) are hidden in logs or not (NOTE: if logs are already enabled, they must be disabled and re-enabled for this option to work properly)</string>
     <string name="send_login_hint_and_user_configuration_title">Send login_hint and user parameters</string>
     <string name="send_login_hint_and_user_configuration_description">Indicates whether the login requests contain login_hint and user parameters to show a value in the username text field</string>
 
