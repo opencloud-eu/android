@@ -44,4 +44,10 @@ data class TokenResponse(
     val idToken: String? = null,
     @Json(name = "additional_parameters")
     val additionalParameters: Map<String, String>?
-)
+) {
+    // Keep the tokens out of logs: data class toString() would print them.
+    override fun toString(): String =
+        "TokenResponse(accessToken=***, expiresIn=$expiresIn, refreshToken=${refreshToken?.let { "***" }}, " +
+            "tokenType=$tokenType, userId=$userId, scope=$scope, idToken=${idToken?.let { "***" }}, " +
+            "additionalParameters=${additionalParameters?.keys})"
+}
