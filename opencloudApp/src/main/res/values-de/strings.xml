@@ -676,6 +676,7 @@
     <string name="share_via_link_empty_password">Das Passwort ist leer.</string>
     <string name="private_link_info">Privater Link: Nur Personen, die Zugriff auf die Datei oder den Ordner haben, können ihn nutzen. Verwenden Sie ihn als dauerhaften Link für sich selbst oder um andere auf Dateien innerhalb von Freigaben hinzuweisen.</string>
     <string name="file_private_link_error">Für diese Datei ist kein privater Link verfügbar.</string>
+    <string name="vault_link_unavailable">Dieser verschlüsselte Tresor lässt sich nur im Browser öffnen, es ist jedoch kein entsprechender Link verfügbar.</string>
     <string name="download_notification_channel_name">Downloads</string>
     <string name="download_notification_channel_description">Dateinamen und den Fortschritt des Downloads anzeigen</string>
     <string name="upload_notification_channel_name">Uploads</string>
@@ -723,7 +724,7 @@
 
     <!-- Scoped storage migration wizard -->
     <string name="scoped_storage_wizard_explanation">Es wurden %1$s an Daten auf Ihrem externen Speicher gefunden. Diese werden in den sicheren Speicher auf Ihrem Gerät verschoben. Die verbleibenden Dateien werden nach der Migration von Ihrem externen Speicher entfernt, um Duplikate und Sicherheitslücken zu vermeiden.</string>
-    <string name="scoped_storage_wizard_intro">Ihre App wurde aktualisiert. Dieses App-Update verschiebt Ihre Dateien an einen sichereren Speicherort auf Ihrem Gerät. Diese einmalige Datenmigration ist erforderlich und kann bis zu einer Minute oder länger dauern.</string>
+    <string name="scoped_storage_wizard_intro">Ihre App wurde aktualisiert. Diese App-Aktualisierung verschiebt Ihre Dateien an einen sichereren Speicherort auf Ihrem Gerät. Diese einmalige Datenmigration ist erforderlich und kann bis zu einer Minute oder länger dauern.</string>
     <string name="scoped_storage_wizard_intro_button">Los geht’s</string>
     <string name="scoped_storage_wizard_not_enough_space_warning">⚠️ Der freie Speicherplatz auf Ihrem Gerät ist derzeit begrenzt. Möglicherweise werden nicht alle Dateien migriert. Bitte überprüfen Sie nach Abschluss des Vorgangs, ob alle heruntergeladenen Dateien weiterhin lokal gespeichert sind.</string>
     <string name="scoped_storage_wizard_migrate_and_clean_button">Jetzt migrieren</string>

@@ -1,0 +1,881 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- GLOBAL -->
+    <string name="global_name">Navn</string>
+    <string name="global_date">Dato</string>
+    <string name="global_size">Størrelse</string>
+    <string name="actionbar_search">Søg i denne mappe</string>
+    <string name="actionbar_search_space">Søg i arbejdsområder</string>
+    <string name="actionbar_sync">Opdater konto</string>
+    <string name="actionbar_upload">Upload</string>
+    <string name="actionbar_upload_from_apps">Indhold fra andre apps</string>
+    <string name="actionbar_upload_files">Filer</string>
+    <string name="actionbar_open_with">Åbn med</string>
+    <string name="actionbar_open_with_read_only">Åbn med (skrivebeskyttet)</string>
+    <string name="actionbar_mkdir">Ny mappe</string>
+    <string name="actionbar_settings">Indstillinger</string>
+    <string name="actionbar_see_details">Detaljer</string>
+    <string name="actionbar_send_file">Send</string>
+    <string name="actionbar_descending">Faldende</string>
+    <string name="actionbar_sort_title">Sortér efter</string>
+    <string name="fab_new_file">Nyt dokument</string>
+    <string name="fab_new_shortcut">Ny genvej</string>
+    <string name="fab_take_photo">Tag et billede</string>
+    <string name="drawer_item_all_files">Alle filer</string>
+    <string name="drawer_item_only_available_offline">Tilgængelig offline</string>
+    <string name="drawer_item_shared_by_link_files">Delt via link</string>
+    <string name="drawer_item_settings">Indstillinger</string>
+    <string name="drawer_item_uploads_list">Uploads</string>
+    <string name="drawer_close">Luk</string>
+    <string name="drawer_open">Åbn</string>
+    <string name="drawer_loading_quota">Henter lagerkvote</string>
+    <string name="drawer_quota">%1$s af %2$s brugt (%3$s %%)</string>
+    <string name="drawer_exceeded_quota">Lageret er fuldt</string>
+    <string name="drawer_nearing_quota">Lageret er næsten fuldt</string>
+    <string name="drawer_critical_quota">Lageret er tæt på at være helt fuldt</string>
+    <string name="drawer_unavailable_free_storage">%1$s i brug</string>
+    <string name="drawer_unavailable_used_storage">Ingen oplysninger om lagerforbrug</string>
+    <string name="drawer_feedback">GitHub Discussions</string>
+    <string name="drawer_help">Hjælp</string>
+    <string name="prefs_category_general">Generelt</string>
+    <string name="prefs_appearance">Udseende</string>
+    <string name="prefs_appearance_system">Systemstandard</string>
+    <string name="prefs_appearance_light">Lyst</string>
+    <string name="prefs_appearance_dark">Mørkt</string>
+    <string name="prefs_subsection_logging">Logføring</string>
+    <string name="prefs_subsection_more">Mere</string>
+    <string name="prefs_subsection_security">Sikkerhed</string>
+    <string name="prefs_subsection_whatsnew">Hvad er nyt i den seneste version?</string>
+    <string name="prefs_subsection_security_summary">Vælg en skærmlås til appen, og tillad berøring, når andre vinduer er synlige</string>
+    <string name="prefs_subsection_logging_summary">Se de logfiler, som appen opretter, mens den kører</string>
+    <string name="prefs_subsection_more_summary">Appoplysninger, feedback m.m.</string>
+    <string name="prefs_accounts">Konti</string>
+    <string name="prefs_manage_accounts">Administrer konti</string>
+    <string name="prefs_passcode">Lås med kode</string>
+    <string name="prefs_biometric">Biometrisk lås</string>
+    <string name="prefs_biometric_summary">Slå kodelås eller mønsterlås til for at bruge denne indstilling</string>
+    <string name="prefs_lock_application">Lås appen</string>
+    <string name="prefs_lock_application_entries_immediately">Straks</string>
+    <string name="prefs_lock_application_entries_1minute">Efter 1 minut</string>
+    <string name="prefs_lock_application_entries_5minutes">Efter 5 minutter</string>
+    <string name="prefs_lock_application_entries_30minutes">Efter 30 minutter</string>
+    <string name="prefs_lock_access_from_document_provider">Bloker adgang via dokumentudbyderen</string>
+    <string name="prefs_lock_access_from_document_provider_summary">Bloker andre apps\' adgang til filerne på dine konti via Androids indbyggede filhåndtering.</string>
+    <string name="prefs_touches_with_other_visible_windows">Berøring, når andre vinduer er synlige</string>
+    <string name="prefs_touches_with_other_visible_windows_summary">Tillad berøring, når et andet vindue dækker appen. Slå dette til, hvis du bruger en app, der filtrerer skærmlyset.</string>
+
+    <!-- mTLS client certificate (per account) -->
+    <string name="auth_connection_button">Forbindelse…</string>
+    <string name="auth_mtls_cert_selected">Certifikat: %1$s</string>
+    <string name="account_mtls_button">Klientcertifikat</string>
+    <string name="account_mtls_set_cert">Vælg klientcertifikat</string>
+    <string name="account_mtls_clear_cert">Fjern klientcertifikat</string>
+    <string name="account_mtls_cert_selected">Klientcertifikat valgt: %1$s</string>
+    <string name="account_mtls_cert_cleared">Klientcertifikatet er fjernet</string>
+    <string name="confirmation_touches_with_other_windows_title">Vil du slå denne funktion til?</string>
+    <string name="confirmation_touches_with_other_windows_message">Du bruger funktionen på eget ansvar. En skadelig app kan vise et andet vindue og narre dig til at udføre handlinger uden at vide det.</string>
+    <string name="prefs_subsection_picture_uploads">Automatisk upload af billeder</string>
+    <string name="prefs_subsection_picture_uploads_summary">Vælg, hvor og hvordan billeder uploades automatisk</string>
+    <string name="prefs_subsection_video_uploads">Automatisk upload af videoer</string>
+    <string name="prefs_subsection_video_uploads_summary">Vælg, hvor og hvordan videoer uploades automatisk</string>
+    <string name="prefs_camera_picture_upload">Upload af billeder</string>
+    <string name="prefs_camera_picture_upload_summary">Upload automatisk billeder taget med kameraet</string>
+    <string name="prefs_camera_picture_upload_path_title">Uploadmappe til billeder</string>
+    <string name="prefs_camera_picture_upload_conditions_title">Betingelser for upload</string>
+    <string name="prefs_camera_picture_upload_conditions_summary">Upload begynder, når alle valgte betingelser er opfyldt</string>
+    <string name="prefs_camera_picture_upload_on_wifi">Upload kun billeder via wi-fi</string>
+    <string name="prefs_camera_picture_upload_on_charging">Upload kun billeder, når enheden oplades</string>
+    <string name="prefs_camera_upload_on_charging_summary">Vælg kun at uploade via wi-fi for at bruge denne indstilling</string>
+    <string name="prefs_camera_video_upload">Upload af videoer</string>
+    <string name="prefs_camera_video_upload_summary">Upload automatisk videoer optaget med kameraet</string>
+    <string name="prefs_camera_video_upload_path_title">Uploadmappe til videoer</string>
+    <string name="prefs_camera_video_upload_on_wifi">Upload kun videoer via wi-fi</string>
+    <string name="prefs_camera_video_upload_on_charging">Upload kun videoer, når enheden oplades</string>
+    <string name="prefs_automatic_uploads_not_available_users_light">Automatisk upload er ikke tilgængelig for brugere med begrænset adgang</string>
+    <string name="prefs_subsection_advanced">Avanceret</string>
+    <string name="prefs_subsection_notifications">Administrer notifikationer</string>
+    <string name="prefs_show_hidden_files">Vis skjulte filer</string>
+    <string name="prefs_log_open_logs_list_view">Logfiler</string>
+    <string name="prefs_log_no_logs_list_view">Logmappen er tom</string>
+    <string name="prefs_log_empty_subtitle">Slå logføring til for at se logfiler her.</string>
+    <string name="prefs_log_title">Slå logføring til</string>
+    <string name="prefs_log_summary">Bruges til at registrere problemer.</string>
+    <string name="prefs_log_title_history">Loghistorik</string>
+    <string name="prefs_log_summary_history">Her kan du se de registrerede hændelser.</string>
+    <string name="prefs_log_delete_history_button">Slet historik</string>
+    <string name="prefs_help">Hjælp</string>
+    <string name="prefs_sync_calendar_contacts">Synkroniser dine kontakter, kalendere og opgaver</string>
+    <string name="prefs_sync_calendar_contacts_summary">Installer DAVx⁵</string>
+    <string name="prefs_access_document_provider">Åbn dokumentudbyderen</string>
+    <string name="prefs_access_document_provider_summary">Anbefalet app til at gennemse filer på enheden via Androids indbyggede filhåndtering</string>
+    <string name="prefs_recommend">Anbefal til en ven</string>
+    <string name="prefs_feedback">Feedback</string>
+    <string name="prefs_imprint">Kolofon</string>
+    <string name="prefs_remember_last_share_location">Husk placering ved deling</string>
+    <string name="prefs_remember_last_upload_location_summary">Husk den seneste uploadmappe ved deling</string>
+    <string name="prefs_pattern"> Mønsterlås </string>
+    <string name="prefs_enable_logging">Slå logføring til</string>
+    <string name="prefs_enable_logging_summary">Logføring kan påvirke ydeevnen, og logfilerne kan indeholde følsomme oplysninger. De sendes ikke automatisk til OpenClouds servere. Du er selv ansvarlig for at dele dem med andre.</string>
+    <string name="prefs_send_feedback">Send feedback</string>
+    <string name="prefs_app_version">Appversion</string>
+    <string name="prefs_app_version_summary">%1$s %2$s version %3$s (%4$s)</string>
+    <string name="pattern_enter_pattern">Indtast dit mønster</string>
+    <string name="pattern_configure_pattern">Indtast dit mønster</string>
+    <string name="pattern_remove_pattern">Fjern dit mønster</string>
+    <string name="pattern_incorrect_pattern">Forkert mønster</string>
+    <string name="pattern_reenter_pattern">Indtast dit mønster igen.</string>
+    <string name="pattern_not_same_pattern">Mønstrene er forskellige.</string>
+    <string name="pattern_error_set">Mønsterlåsen kunne ikke aktiveres.</string>
+    <string name="pattern_error_remove">Mønsterlåsen kunne ikke fjernes.</string>
+    <string name="pattern_already_set">Du kan kun bruge én lås ad gangen. Slå først mønsterlåsen fra.</string>
+    <string name="passcode_already_set">Du kan kun bruge én lås ad gangen. Slå først kodelåsen fra.</string>
+    <string name="pattern_no_longer_required">Du bliver ikke længere bedt om at indtaste mønstret.</string>
+    <string name="pattern_configure_your_pattern_explanation">Du bliver bedt om at indtaste mønstret, hver gang du åbner appen.</string>
+    <string name="document_provider_locked">Låst</string>
+    <string name="illegal_argument_exception_message">Der kræves en gyldig ACTION i det intent, der sendes til</string>
+
+    <!-- Bottom navigation bar -->
+    <string name="bottom_nav_files">Filer</string>
+    <string name="bottom_nav_personal">Personligt</string>
+    <string name="bottom_nav_uploads">Uploads</string>
+    <string name="bottom_nav_offline">Offline</string>
+    <string name="bottom_nav_links">Links</string>
+    <string name="bottom_nav_shares">Delinger</string>
+
+    <string name="recommend_subject">Prøv %1$s på din smartphone!</string>
+    <string name="recommend_text">Jeg vil gerne invitere dig til at bruge %1$s på din smartphone!\nHent appen her: %2$s</string>
+
+    <string name="error_reason">fordi</string>
+    <string name="auth_failure_snackbar">Godkendelsen mislykkedes. Log ind igen for at få adgang.</string>
+    <string name="server_not_supported">Din serverversion er ældre end version 10 og understøttes derfor ikke. Opgrader serveren til en nyere version.</string>
+    <string name="auth_failure_snackbar_action">Skift konto</string>
+    <string name="auth_oauth_failure">Adgangstokenet er udløbet eller ugyldigt. Log ind igen for at få adgang.</string>
+    <string name="auth_oauth_failure_snackbar_action">Log ind</string>
+    <string name="auth_check_server">Kontrollér server</string>
+    <string name="auth_host_url">Serveradresse https://…</string>
+    <string name="auth_username">Brugernavn</string>
+    <string name="auth_password">Adgangskode</string>
+    <string name="auth_register">Er du ny på %1$s?</string>
+    <string name="sync_string_files">Filer</string>
+    <string name="setup_btn_login">Log ind</string>
+    <string name="uploader_btn_upload_text">Upload</string>
+    <string name="uploader_top_message">Vælg uploadmappe</string>
+    <string name="choose_upload_space">Vælg arbejdsområde til upload</string>
+    <string name="uploader_wrn_no_account_title">Ingen konto fundet</string>
+    <string name="uploader_wrn_no_account_text">Der er ingen konti til %1$s på enheden. Opret først en konto.</string>
+    <string name="uploader_wrn_no_account_setup_btn_text">Opsætning</string>
+    <string name="uploader_wrn_no_account_quit_btn_text">Afslut</string>
+    <string name="uploader_error_title_no_file_to_upload">Ingen fil at uploade</string>
+    <string name="uploader_error_message_received_piece_of_text">%1$s kan ikke uploade et tekstudsnit som en fil.</string>
+    <string name="uploader_error_message_no_file_to_upload">De modtagne data indeholder ingen gyldig fil.</string>
+    <string name="uploader_error_title_file_cannot_be_uploaded">Filen kan ikke uploades</string>
+    <string name="uploader_error_message_read_permission_not_granted">%1$s har ikke tilladelse til at læse en modtaget fil.</string>
+    <string name="uploader_error_message_source_file_not_found">Filen, der skulle uploades, blev ikke fundet. Kontrollér, at den findes.</string>
+    <string name="uploader_error_message_source_file_not_copied">Filen kunne ikke kopieres til en midlertidig mappe. Prøv at sende den igen.</string>
+    <string name="file_list_seconds_ago">sekunder siden</string>
+    <string name="file_list_empty_title_all_files">Ingen filer her</string>
+    <string name="spaces_list_empty_title">Ingen arbejdsområder</string>
+    <string name="space_label">Arbejdsområde:</string>
+    <string name="file_list_empty_title_available_offline">Ingen filer tilgængelige offline</string>
+    <string name="file_list_empty_title_shared_by_links">Ingen delte links</string>
+    <string name="file_list_empty_subtitle_all_files">Upload filer, eller synkroniser med dine enheder.</string>
+    <string name="light_users_subtitle">Dit personlige arbejdsområde er ikke tilgængeligt</string>
+    <string name="shares_list_empty_title">Ingen delinger</string>
+    <string name="shares_list_empty_subtitle">Du arbejder ikke sammen med andre om deres filer eller mapper.</string>
+    <string name="spaces_list_empty_subtitle">Du har ikke adgang til nogen arbejdsområder.</string>
+    <string name="file_list_empty_subtitle_available_offline">Filer og mapper, som du gør tilgængelige offline, vises her.</string>
+    <string name="file_list_empty_subtitle_shared_by_links">Filer og mapper, som du deler via et link, vises her.</string>
+    <string name="file_list_loading">Indlæser…</string>
+    <string name="file_list_no_app_for_file_type">Ingen app fundet til denne filtype</string>
+    <string name="file_list_no_app_for_perform_action">Ingen app fundet til denne handling</string>
+    <string name="local_file_list_empty">Mappen indeholder ingen filer.</string>
+    <string name="local_file_list_empty_just_folders">Mappen indeholder ingen undermapper.</string>
+    <string name="local_file_list_search_with_no_matches">Ingen søgeresultater</string>
+    <string name="upload_list_empty">Ingen uploads.</string>
+    <string name="upload_list_empty_subtitle">De filer, du uploader, vises her.</string>
+    <string name="file_list_folder">mappe</string>
+    <string name="file_list_folders">mapper</string>
+    <string name="file_list_file">fil</string>
+    <string name="file_list_files">filer</string>
+    <string name="filedetails_select_file">Tryk på en fil for at se flere oplysninger.</string>
+    <string name="upload_to">Upload til %1$s</string>
+    <string name="pick_document_type">Vælg den dokumenttype, du vil oprette:</string>
+    <string name="upload_files_title"> Filer </string>
+    <string name="filedetails_size">Størrelse:</string>
+    <string name="filedetails_type">Type:</string>
+    <string name="filedetails_created">Oprettet:</string>
+    <string name="filedetails_last_sync">Senest synkroniseret:</string>
+    <string name="filedetails_path">Sti:</string>
+    <string name="filedetails_modified">Ændret:</string>
+    <string name="filedetails_download">Download</string>
+    <string name="filedetails_file_image_content_description">Billede af filen</string>
+    <string name="filedetails_cancel_btn_content_description">Knap til at annullere download</string>
+    <string name="filedetails_sync_file">Synkroniser</string>
+    <string name="filedetails_renamed_in_upload_msg">Filen blev omdøbt til %1$s under upload</string>
+    <string name="list_layout">Listevisning</string>
+    <string name="action_share">Del</string>
+    <string name="login_account_preparing">Gør kontoen klar til første brug</string>
+    <string name="common_yes">Ja</string>
+    <string name="common_no">Nej</string>
+    <string name="common_remove_upload">Fjern upload</string>
+    <string name="common_retry_upload">Prøv at uploade igen</string>
+    <string name="common_cancel_sync">Annuller synkronisering</string>
+    <string name="common_back">Tilbage</string>
+    <string name="common_save_exit">Gem og afslut</string>
+    <string name="common_error">Fejl</string>
+    <string name="common_loading">Indlæser…</string>
+    <string name="common_unknown">ukendt</string>
+    <string name="common_error_unknown">ukendt fejl</string>
+    <string name="error_http_code">Serveren returnerede en uventet fejl (HTTP %1$d)</string>
+    <string name="common_pending">Afventer</string>
+    <string name="common_important">Vigtigt</string>
+    <string name="change_password">Skift adgangskode</string>
+    <string name="delete_account">Fjern konto</string>
+    <string name="create_account">Opret konto</string>
+    <string name="upload_chooser_title">Upload fra</string>
+    <string name="uploader_info_dirname">Mappenavn</string>
+    <string name="uploader_upload_in_progress_ticker">Uploader…</string>
+    <string name="uploader_upload_in_progress_content">%1$d%% – uploader %2$s</string>
+    <string name="uploader_upload_succeeded_ticker">Upload fuldført</string>
+    <string name="uploader_upload_succeeded_content_single">%1$s er uploadet</string>
+    <string name="uploader_upload_failed_ticker">Upload mislykkedes</string>
+    <string name="uploader_upload_failed_content_single">Upload af %1$s kunne ikke fuldføres.</string>
+    <string name="uploader_upload_failed_credentials_error">Upload mislykkedes. Log ind igen.</string>
+    <string name="uploader_upload_failed_ssl_certificate_not_trusted">Der er ikke tillid til serverens certifikat.</string>
+    <string name="uploader_upload_text_dialog_title">Indtast et navn til den nye fil.</string>
+    <string name="uploader_upload_text_dialog_filename_error_empty">Filnavnet må ikke være tomt.</string>
+    <string name="uploader_upload_text_dialog_filename_error_length_max">Filnavnet må højst indeholde %d tegn.</string>
+    <string name="uploader_upload_text_filename_hint">Filnavn</string>
+    <string name="uploader_upload_camera_upload_files">Uploader filer fra kameraet</string>
+    <string name="uploader_upload_picture_upload_files">%d nye billeder vil blive uploadet.</string>
+    <string name="uploader_upload_video_upload_files">%d nye videoer vil blive uploadet.</string>
+    <string name="uploader_upload_camera_upload_source_path_error">Upload fra kameraet mislykkedes.</string>
+    <string name="uploader_upload_picture_upload_error">Kildemappen til billeder er ikke længere gyldig.</string>
+    <string name="uploader_upload_video_upload_error">Kildemappen til videoer er ikke længere gyldig.</string>
+    <string name="uploader_upload_available_offline_files">Uploader filer, der er tilgængelige offline</string>
+    <string name="uploader_upload_requested_from_wifi_files">Uploader filer, der afventede wi-fi</string>
+    <string name="ssl_certificate_not_trusted">Der er ikke tillid til serverens certifikat.</string>
+    <string name="uploads_view_title">Uploads</string>
+    <string name="uploads_view_group_current_uploads">I gang</string>
+    <string name="uploads_view_group_failed_uploads">Mislykkedes (tryk for at prøve igen)</string>
+    <string name="uploads_view_group_finished_uploads">Uploadet</string>
+    <string name="uploads_view_group_queued_uploads">Sat i kø</string>
+    <string name="uploads_view_group_file_count">%d filer</string>
+    <string name="uploads_view_group_file_count_single">%d fil</string>
+    <string name="uploads_view_upload_status_succeeded">Fuldført</string>
+    <string name="uploads_view_upload_status_cancelled">Annulleret</string>
+    <string name="uploads_view_upload_status_paused">Sat på pause</string>
+    <string name="uploads_view_upload_status_failed_connection_error">Forbindelsesfejl</string>
+    <string name="uploads_view_upload_status_failed_retry">Upload forsøges igen om lidt</string>
+    <string name="uploads_view_upload_status_failed_credentials_error">Fejl i loginoplysninger</string>
+    <string name="uploads_view_upload_status_failed_folder_error">Mappefejl</string>
+    <string name="uploads_view_upload_status_failed_file_error">Filfejl</string>
+    <string name="uploads_view_upload_status_failed_localfile_error">Lokal fil blev ikke fundet</string>
+    <string name="uploads_view_upload_status_failed_permission_error">Fejl i tilladelser</string>
+    <string name="uploads_view_upload_status_failed_firewall_error">Blokeret af en firewallregel</string>
+    <string name="uploads_view_upload_status_conflict">Konflikt</string>
+    <string name="uploads_view_upload_status_service_interrupted">Appen blev lukket</string>
+    <string name="uploads_view_upload_status_unknown_fail">Ukendt fejl</string>
+    <string name="uploads_view_upload_status_waiting_for_wifi">Venter på wi-fi</string>
+    <string name="uploads_view_upload_status_queued">Sat i kø</string>
+    <string name="uploads_view_later_waiting_to_upload">Venter på upload</string>
+    <string name="uploads_view_unsupported_media_type">Medietypen understøttes ikke</string>
+    <string name="uploader_upload_enqueued_ticker">Upload af %1$s er sat i kø</string>
+    <string name="uploader_upload_canceled_ticker">Upload annulleret</string>
+    <string name="downloader_download_canceled_ticker">Download annulleret</string>
+    <string name="downloader_download_enqueued_ticker">Download af %1$s er sat i kø</string>
+    <string name="downloader_download_in_progress_ticker">Downloader…</string>
+    <string name="downloader_download_in_progress_content">%1$d%% – downloader %2$s</string>
+    <string name="downloader_download_succeeded_ticker">Download fuldført</string>
+    <string name="downloader_download_succeeded_content">%1$s er downloadet</string>
+    <string name="downloader_download_failed_ticker">Download mislykkedes</string>
+    <string name="downloader_preview_failed_ticker">Filen kan ikke vises</string>
+    <string name="downloader_download_failed_content">Download af %1$s kunne ikke fuldføres</string>
+    <string name="downloader_not_downloaded_yet">Endnu ikke downloadet</string>
+    <string name="downloader_download_failed_credentials_error">Download mislykkedes. Log ind igen.</string>
+    <string name="downloader_download_forbidden_permissions">til at downloade denne fil</string>
+    <string name="common_choose_account">Vælg konto</string>
+    <string name="sync_fail_ticker">Synkronisering mislykkedes</string>
+    <string name="sync_fail_ticker_unauthorized">Synkronisering mislykkedes. Log ind igen.</string>
+    <string name="sync_fail_content">Synkronisering af %1$s kunne ikke fuldføres.</string>
+    <string name="sync_fail_content_unauthorized">Ugyldig adgangskode til %1$s</string>
+    <string name="sync_conflicts_in_favourites_ticker">Der blev fundet konflikter</string>
+    <string name="sync_conflicts_in_favourites_content">%1$d filer med løbende synkronisering kunne ikke synkroniseres</string>
+    <string name="sync_fail_in_favourites_ticker">Fejl ved løbende synkronisering af filer</string>
+    <string name="sync_fail_in_favourites_content">Indholdet af %1$d filer kunne ikke synkroniseres (%2$d konflikter)</string>
+    <string name="sync_current_folder_was_removed">Mappen %1$s findes ikke længere.</string>
+
+    <string name="pass_code_enter_pass_code">Indtast din låsekode.</string>
+    <string name="pass_code_configure_your_pass_code">Indtast din låsekode.</string>
+    <string name="pass_code_configure_your_pass_code_migration">Indtast en ny låsekode på %1$d cifre.</string>
+    <string name="pass_code_configure_your_pass_code_explanation">Du bliver bedt om at indtaste låsekoden, hver gang du åbner appen.</string>
+    <string name="pass_code_reenter_your_pass_code">Indtast din låsekode igen.</string>
+    <string name="pass_code_remove_your_pass_code">Fjern din låsekode.</string>
+    <string name="pass_code_mismatch">Låsekoderne er forskellige.</string>
+    <string name="pass_code_wrong">Forkert låsekode</string>
+    <string name="pass_code_error_set">Kodelåsen kunne ikke aktiveres.</string>
+    <string name="pass_code_error_remove">Kodelåsen kunne ikke fjernes.</string>
+    <string name="numberkeyboard_backspace_button_content_description">Tilbagetast</string>
+    <string name="numberkeyboard_biometric_button_content_description">Knap til biometrisk godkendelse</string>
+
+    <string name="numberkeyboard_zero">0</string>
+    <string name="numberkeyboard_one">1</string>
+    <string name="numberkeyboard_two">2</string>
+    <string name="numberkeyboard_three">3</string>
+    <string name="numberkeyboard_four">4</string>
+    <string name="numberkeyboard_five">5</string>
+    <string name="numberkeyboard_six">6</string>
+    <string name="numberkeyboard_seven">7</string>
+    <string name="numberkeyboard_eight">8</string>
+    <string name="numberkeyboard_nine">9</string>
+
+    <string name="lock_time_try_again">Prøv igen om %1$s</string>
+
+    <string name="biometric_not_enrolled">Registrer mindst én biometrisk godkendelsesmetode for at bruge funktionen.</string>
+    <string name="biometric_prompt_title">Biometrisk login</string>
+    <string name="biometric_prompt_subtitle">Log ind med biometrisk godkendelse.</string>
+    <string name="biometric_dialog_title">Vil du også slå biometrisk godkendelse til?</string>
+    <string name="biometric_not_available">Biometrisk oplåsning er ikke tilgængelig, da systemet ikke kunne levere</string>
+
+    <string name="media_notif_ticker">Musikafspiller til %1$s</string>
+    <string name="media_state_playing">%1$s (afspiller)</string>
+    <string name="media_state_loading">%1$s (indlæser)</string>
+    <string name="media_event_done">Afspilning af %1$s er afsluttet</string>
+    <string name="media_err_nothing_to_play">Ingen mediefil fundet</string>
+    <string name="media_err_no_account">Ingen konto angivet</string>
+    <string name="media_err_not_in_opencloud">Filen tilhører ikke en gyldig konto</string>
+    <string name="media_err_unsupported">Mediefilens codec understøttes ikke</string>
+    <string name="media_err_io">Mediefilen kunne ikke læses</string>
+    <string name="media_err_malformed">Mediefilen er ikke kodet korrekt</string>
+    <string name="media_err_timeout">Tidsgrænsen for afspilning blev overskredet</string>
+    <string name="media_err_invalid_progressive_playback">Mediefilen kan ikke streames</string>
+    <string name="media_err_unknown">Mediefilen kan ikke afspilles med standardafspilleren</string>
+    <string name="media_err_security_ex">Sikkerhedsfejl ved afspilning af %1$s</string>
+    <string name="media_err_io_ex">Inputfejl ved afspilning af %1$s</string>
+    <string name="media_err_unexpected">Uventet fejl ved afspilning af %1$s</string>
+    <string name="media_rewind_description">Spol tilbage</string>
+    <string name="media_play_pause_description">Afspil eller sæt på pause</string>
+    <string name="media_forward_description">Spol frem</string>
+    <string name="upload_from_camera_title">Billede fra kamera</string>
+
+    <string name="auth_getting_authorization">Indhenter godkendelse…</string>
+    <string name="auth_trying_to_login">Forsøger at logge ind…</string>
+    <string name="auth_no_net_conn_title">Ingen netværksforbindelse</string>
+    <string name="auth_nossl_plain_ok_title">Sikker forbindelse er ikke tilgængelig.</string>
+    <string name="auth_connection_established">Forbindelse oprettet</string>
+    <string name="auth_testing_connection">Tester forbindelse</string>
+    <string name="auth_not_configured_title">Ugyldig serverkonfiguration</string>
+    <string name="auth_account_not_new">Der findes allerede en konto med samme bruger og server på enheden.</string>
+    <string name="auth_account_not_the_same">Den angivne bruger svarer ikke til brugeren på denne konto.</string>
+    <string name="auth_unknown_error_title">Der opstod en ukendt fejl.</string>
+    <string name="auth_incorrect_path_title">Serverinstansen blev ikke fundet</string>
+    <string name="auth_incorrect_address_title">Ugyldigt format for serveradresse</string>
+    <string name="auth_ssl_general_error_title">SSL kunne ikke initialiseres</string>
+    <string name="auth_bad_oc_version_title">Ukendt serverversion</string>
+    <string name="auth_wrong_connection_title">Forbindelsen kunne ikke oprettes</string>
+    <string name="auth_secure_connection">Sikker forbindelse oprettet</string>
+    <string name="auth_unauthorized">Forkert brugernavn eller adgangskode</string>
+    <string name="auth_oauth_error">Godkendelsen mislykkedes</string>
+    <string name="auth_oauth_error_access_denied">Godkendelsesserveren afviste adgangen</string>
+    <string name="auth_wtf_reenter_URL">Uventet tilstand. Indtast serveradressen igen</string>
+    <string name="auth_expired_oauth_token_toast">Din godkendelse er udløbet. Godkend igen</string>
+    <string name="auth_expired_basic_auth_toast">Indtast den nuværende adgangskode</string>
+    <string name="auth_connecting_auth_server">Opretter forbindelse til godkendelsesserveren…</string>
+    <string name="auth_unsupported_auth_method">Serveren understøtter ikke denne godkendelsesmetode</string>
+    <string name="auth_forbidden_check_client_cert">Serveren afviste forbindelsen. Hvis den kræver et klientcertifikat, skal du kontrollere det valgte certifikat under Forbindelse.</string>
+    <string name="auth_fail_get_user_name">Serveren returnerer et ugyldigt bruger-id. Kontakt en administrator.</string>
+    <string name="auth_can_not_auth_against_server">Kan ikke godkende brugeren på denne server</string>
+    <string name="auth_account_does_not_exist">Kontoen findes endnu ikke på enheden</string>
+
+    <string name="set_available_offline">Gør tilgængelig offline</string>
+    <string name="unset_available_offline">Fjern offlineadgang</string>
+    <string name="confirmation_set_available_offline">Filen er nu tilgængelig offline</string>
+    <string name="confirmation_unset_available_offline">Filen er ikke længere tilgængelig offline</string>
+    <string name="common_rename">Omdøb</string>
+    <string name="common_remove">Fjern</string>
+    <string name="confirmation_remove_file_alert">Vil du fjerne %1$s?</string>
+    <string name="confirmation_remove_folder_alert">Vil du fjerne %1$s og alt indhold?</string>
+    <string name="confirmation_remove_local">Kun lokalt</string>
+    <string name="confirmation_remove_account_alert">Vil du fjerne kontoen %1$s?</string>
+    <string name="confirmation_remove_account_alert_camera_uploads">Denne konto bruges til automatisk upload fra kameraet. Hvis du fjerner den, slås upload fra kameraet fra. Vil du fjerne kontoen %1$s?</string>
+    <string name="confirmation_remove_public_share_title">Fjern link</string>
+    <string name="confirmation_remove_private_share_title">Fjern privat deling</string>
+    <string name="confirmation_remove_share_message">Vil du fjerne delingen %1$s?</string>
+    <string name="remove_success_msg">Fjernet</string>
+    <string name="remove_fail_msg">Kunne ikke fjernes</string>
+    <string name="rename_dialog_title">Indtast et nyt navn</string>
+    <string name="available_offline_inherited_msg">En mappe, der indeholder denne fil, er tilgængelig offline.</string>
+    <string name="rename_local_fail_msg">Den lokale kopi kunne ikke omdøbes. Prøv et andet navn</string>
+    <string name="rename_server_fail_msg">Omdøbningen kunne ikke fuldføres</string>
+    <string name="file_already_exists">Filen findes allerede</string>
+    <string name="folder_already_exists">Mappen findes allerede</string>
+    <string name="file_already_exists_description">Der findes allerede en fil med navnet %1$s.</string>
+    <string name="folder_already_exists_description">Der findes allerede en mappe med navnet %1$s.</string>
+    <string name="sync_file_fail_msg">Filen på serveren kunne ikke kontrolleres</string>
+    <string name="sync_file_nothing_to_do_msg">Filens indhold er allerede synkroniseret</string>
+    <string name="sync_file_not_found_msg">Filen blev ikke fundet</string>
+    <string name="new_remote_version_found_msg">Der er en ny version på serveren. Downloader…</string>
+    <string name="download_enqueued_msg">Download er sat i kø</string>
+    <string name="upload_enqueued_msg">Upload er sat i kø</string>
+    <string name="create_dir_fail_msg">Mappen kunne ikke oprettes</string>
+    <string name="create_file_fail_msg">Filen kunne ikke oprettes</string>
+    <string name="filename_forbidden_characters">Ugyldige tegn: / \\</string>
+    <string name="filename_forbidden_characters_from_server">Filnavnet indeholder mindst ét ugyldigt tegn</string>
+    <string name="filename_empty">Filnavnet må ikke være tomt</string>
+    <string name="filename_too_long">Filnavnet er for langt</string>
+    <string name="wait_a_moment">Vent et øjeblik</string>
+    <string name="wait_checking_credentials">Kontrollerer gemte loginoplysninger</string>
+    <string name="filedisplay_unexpected_bad_get_content">Der opstod et uventet problem. Vælg filen i en anden app</string>
+    <string name="filedisplay_no_file_selected">Ingen fil valgt</string>
+    <string name="activity_chooser_title">Send link til</string>
+    <string name="wait_for_tmp_copy_from_private_storage">Kopierer fil fra privat lager</string>
+
+    <string name="oauth_check_onoff">Log ind med OAuth 2</string>
+    <string name="oauth_login_connection">Opretter forbindelse til OAuth 2-serveren…</string>
+
+    <string name="ssl_connection_not_secure">Forbindelsen er usikker. HTTP-trafik er ikke tilladt.</string>
+    <string name="ssl_validator_header">Serverens identitet kunne ikke bekræftes.</string>
+    <string name="ssl_validator_reason_cert_not_trusted">- Der er ikke tillid til serverens certifikat.</string>
+    <string name="ssl_validator_reason_cert_expired">- Serverens certifikat er udløbet.</string>
+    <string name="ssl_validator_reason_cert_not_yet_valid">- Serverens certifikat er endnu ikke gyldigt.</string>
+    <string name="ssl_validator_reason_hostname_not_verified">- URL-adressen svarer ikke til værtsnavnet i certifikatet</string>
+    <string name="ssl_validator_question">Vil du alligevel have tillid til dette certifikat?</string>
+    <string name="ssl_validator_not_saved">Certifikatet kunne ikke gemmes.</string>
+    <string name="ssl_validator_btn_details_see">Detaljer</string>
+    <string name="ssl_validator_btn_details_hide">Skjul</string>
+    <string name="ssl_validator_label_subject">Udstedt til:</string>
+    <string name="ssl_validator_label_issuer">Udstedt af:</string>
+    <string name="ssl_validator_label_CN">Fællesnavn (CN):</string>
+    <string name="ssl_validator_label_O">Organisation:</string>
+    <string name="ssl_validator_label_OU">Organisationsenhed:</string>
+    <string name="ssl_validator_label_C">Land:</string>
+    <string name="ssl_validator_label_ST">Delstat eller region:</string>
+    <string name="ssl_validator_label_L">Placering:</string>
+    <string name="ssl_validator_label_validity">Gyldighed:</string>
+    <string name="ssl_validator_label_validity_from">Fra:</string>
+    <string name="ssl_validator_label_validity_to">Til:</string>
+    <string name="ssl_validator_label_signature">Signatur:</string>
+    <string name="ssl_validator_label_signature_algorithm">Algoritme:</string>
+    <string name="digest_algorithm_not_available">Denne hashfunktion er ikke tilgængelig på din telefon.</string>
+    <string name="ssl_validator_label_certificate_fingerprint">Fingeraftryk:</string>
+    <string name="certificate_load_problem">Certifikatet kunne ikke indlæses.</string>
+    <string name="ssl_validator_null_cert">Certifikatet kunne ikke vises.</string>
+    <string name="ssl_validator_no_info_about_error">- Ingen oplysninger om fejlen</string>
+
+    <string name="placeholder_sentence">Dette er en pladsholder.</string>
+    <string name="placeholder_filename">pladsholder.txt</string>
+    <string name="placeholder_filetype">PNG-billede</string>
+    <string name="placeholder_filesize">389 KB</string>
+    <string name="placeholder_timestamp">18.05.2012 kl. 12.23</string>
+    <string name="placeholder_media_time">12.23.45</string>
+
+    <string name="confirmation_disable_camera_uploads_title">Bekræft</string>
+    <string name="confirmation_disable_pictures_upload_message">Vil du slå funktionen fra? De billeder, der står i kø, bliver ikke uploadet.</string>
+    <string name="confirmation_disable_videos_upload_message">Vil du slå funktionen fra? De videoer, der står i kø, bliver ikke uploadet.</string>
+    <string name="proper_pics_folder_warning_camera_upload">Vælg den mappe, hvor kameraet gemmer billeder. Ellers kan appen ikke finde dem. Der går mindst 15 minutter, fra du tager et billede, til det uploades.</string>
+    <string name="proper_videos_folder_warning_camera_upload">Vælg den mappe, hvor kameraet gemmer videoer. Ellers kan appen ikke finde dem. Der går mindst 15 minutter, fra du optager en video, til den uploades.</string>
+    <string name="conflict_title">Filkonflikt</string>
+    <string name="conflict_description">Der er en konflikt i filen %1$s. Tryk for at løse den.</string>
+    <string name="conflict_message">Hvilke filer vil du beholde? Hvis du beholder begge versioner, føjes et tal til den lokale fils navn.</string>
+    <string name="conflict_keep_both">Behold begge</string>
+    <string name="conflict_use_local_version">lokal version</string>
+    <string name="conflict_use_server_version">serverversion</string>
+    <string name="error_conflict">Der opstod en fejl i destinationsmappen.</string>
+    <string name="conflict_replace">Erstat</string>
+
+    <string name="preview_image_description">Forhåndsvisning af billede</string>
+    <string name="preview_image_error_unknown_format">Billedet kan ikke vises.</string>
+
+    <string name="error__upload__local_file_not_copied">%1$s kunne ikke kopieres til den lokale mappe %2$s.</string>
+
+    <string name="get_shares_error">Delingerne kunne ikke hentes fra serveren</string>
+    <string name="get_sharees_error">Brugere og grupper kunne ikke hentes fra serveren</string>
+    <string name="get_capabilities_error">Listen over understøttede funktioner kunne ikke hentes fra serveren</string>
+    <string name="share_link_no_support_share_api">Deling er ikke aktiveret på serveren. Kontakt din administrator.</string>
+    <string name="share_link_file_error">Filen eller mappen kunne ikke deles</string>
+    <string name="unshare_link_file_error">Delingen af filen eller mappen kunne ikke ophæves</string>
+    <string name="update_link_file_error">Filen eller mappen kunne ikke opdateres</string>
+    <string name="share_link_password_title">Indtast en adgangskode</string>
+    <string name="share_link_empty_password">Du skal indtaste en adgangskode.</string>
+
+    <string name="activity_chooser_send_file_title">Send</string>
+
+    <string name="copy_link">Kopiér link</string>
+    <string name="clipboard_text_copied">Kopieret til udklipsholderen</string>
+    <string name="clipboard_no_text_to_copy">Ingen tekst at kopiere til udklipsholderen</string>
+    <string name="clipboard_uxexpected_error">Uventet fejl ved kopiering til udklipsholderen</string>
+    <string name="clipboard_label">Tekst kopieret fra %1$s</string>
+
+    <string name="error_cant_bind_to_operations_service">Kritisk fejl: Handlinger kan ikke udføres</string>
+
+    <string name="network_error_socket_exception">Der opstod en fejl ved oprettelse af forbindelse til serveren.</string>
+    <string name="network_error_socket_timeout_exception">Serveren var for længe om at svare.</string>
+    <string name="network_error_connect_timeout_exception">Det tog for lang tid at oprette forbindelse til serveren.</string>
+    <string name="network_host_not_available">Serveren kunne ikke nås.</string>
+    <string name="network_error_message">Der opstod en netværksfejl.</string>
+    <string name="resource_locked_error_message">Ressourcen er låst</string>
+
+    <string name="forbidden_permissions">Du har ikke tilladelse %s</string>
+
+    <string name="forbidden_permissions_rename">til at omdøbe denne fil</string>
+    <string name="forbidden_permissions_delete">til at slette denne fil</string>
+    <string name="share_link_forbidden_permissions">til at dele denne fil</string>
+    <string name="unshare_link_forbidden_permissions">til at ophæve delingen af denne fil</string>
+    <string name="update_link_forbidden_permissions">til at opdatere denne deling</string>
+    <string name="forbidden_permissions_create">til at oprette filen</string>
+    <string name="uploader_upload_forbidden_permissions">til at uploade til denne mappe</string>
+    <string name="uploader_upload_forbidden">Upload er ikke tilladt</string>
+    <string name="downloader_download_file_not_found">Filen er ikke længere tilgængelig på serveren.</string>
+
+    <string name="prefs_category_accounts">Konti</string>
+    <string name="prefs_add_account">Tilføj konto</string>
+    <string name="drawer_manage_accounts">Administrer konti</string>
+    <string name="manage_accounts_quota">%1$s af %2$s</string>
+    <string name="used_quota_title_manage_accounts">Brugt:</string>
+    <string name="auth_redirect_non_secure_connection_title">Den sikre forbindelse omdirigeres via en usikker forbindelse.</string>
+
+    <string name="actionbar_logger">Logfiler</string>
+    <string name="log_send_history_button">Send historik</string>
+    <string name="log_send_no_mail_app">Ingen app kan sende logfilerne. Installer en email-app.</string>
+    <string name="log_send_mail_subject">Logfiler fra Android-appen %1$s</string>
+    <string name="log_progress_dialog_text">Indlæser data…</string>
+
+    <string name="actionbar_select_all">Markér alle</string>
+    <string name="actionbar_select_inverse">Vend markeringen om</string>
+
+    <string name="actionbar_move">Flyt</string>
+    <string name="file_list_empty_moving">Mappen er tom. Du kan oprette en undermappe.</string>
+    <string name="folder_picker_choose_button_text">Vælg</string>
+    <string name="folder_picker_move_here_button_text">Flyt hertil</string>
+    <string name="folder_picker_copy_here_button_text">Kopiér hertil</string>
+    <string name="folder_picker_no_permissions_message_text">Du har ikke tilladelse til at tilføje indhold her.</string>
+
+    <string name="move_file_not_found">Kunne ikke flytte filen. Kontrollér, at den findes.</string>
+    <string name="move_file_invalid_into_descendent">Du kan ikke flytte en mappe til en af dens egne undermapper.</string>
+    <string name="move_file_invalid_overwrite">Filen findes allerede i destinationsmappen.</string>
+    <string name="move_file_error">Filen eller mappen kunne ikke flyttes.</string>
+    <string name="forbidden_permissions_move">til at flytte denne fil</string>
+
+    <string name="copy_file_not_found">Kunne ikke kopiere filen. Kontrollér, at den findes.</string>
+    <string name="copy_file_invalid_into_descendent">Du kan ikke kopiere en mappe til en af dens egne undermapper.</string>
+    <string name="copy_file_invalid_overwrite">Filen findes allerede i destinationsmappen.</string>
+    <string name="copy_file_error">Filen eller mappen kunne ikke kopieres.</string>
+    <string name="forbidden_permissions_copy">til at kopiere denne fil</string>
+
+    <string name="prefs_category_camera_upload">Upload fra kameraet</string>
+
+    <string name="sync_folder_failed_content">Synkronisering af mappen %1$s kunne ikke fuldføres</string>
+
+    <string name="shared_subject_header">delte</string>
+    <string name="with_you_subject_header">med dig</string>
+
+    <string name="subject_user_shared_with_you">%1$s delte »%2$s« med dig</string>
+    <string name="subject_shared_with_you">»%1$s« er blevet delt med dig</string>
+
+    <string name="auth_refresh_button">Genopret forbindelse</string>
+    <string name="auth_host_address">Serveradresse</string>
+    <string name="common_error_out_memory">Ikke nok hukommelse</string>
+
+    <string name="username">Brugernavn</string>
+
+    <string name="file_list__footer__folder">1 mappe</string>
+    <string name="file_list__footer__folders">%1$d mapper</string>
+    <string name="file_list__footer__file">1 fil</string>
+    <string name="file_list__footer__file_and_folder">1 fil, 1 mappe</string>
+    <string name="file_list__footer__file_and_folders">1 fil, %1$d mapper</string>
+    <string name="file_list__footer__files">%1$d filer</string>
+    <string name="file_list__footer__files_and_folder">%1$d filer, 1 mappe</string>
+    <string name="file_list__footer__files_and_folders">%1$d filer, %2$d mapper</string>
+    <string name="prefs_picture_upload_account">Konto til upload af billeder</string>
+    <string name="prefs_video_upload_account">Konto til upload af videoer</string>
+    <string name="prefs_camera_upload_source_path_title">Kameramappe (%1$s)</string>
+    <string name="prefs_camera_upload_source_path_title_required">påkrævet</string>
+    <string name="prefs_camera_upload_behaviour_dialog_title">Den oprindelige fil bliver</string>
+    <string name="prefs_camera_upload_behaviour_title">Den oprindelige fil bliver</string>
+    <string name="prefs_camera_upload_last_sync_title">Seneste synkronisering</string>
+    <string name="notifications_permission_denied">Du kan ændre dine valg under Indstillinger</string>
+    <string name="media_location_permission_denied">Uden adgang til din lokalitet mister uploadede billeder og videoer deres GPS-oplysninger. Du kan give adgang i Indstillinger.</string>
+    <string name="upload_copy_files">Kopiér fil</string>
+    <string name="upload_move_files">Flyt fil</string>
+
+    <string name="pref_behaviour_entries_keep_file">bevaret i den oprindelige mappe</string>
+    <string name="pref_behaviour_entries_remove_original_file">fjernet fra den oprindelige mappe</string>
+
+    <string name="share_dialog_title">Del</string>
+    <string name="share_file">Del %1$s</string>
+    <string name="share_with_user_section_title">Brugere og grupper</string>
+    <string name="share_no_users">Du har endnu ikke delt noget med andre brugere</string>
+    <string name="share_incompatible_version">Deling med andre brugere kræver serverversion 8.2 eller nyere</string>
+    <string name="share_add_user_or_group">Tilføj bruger eller gruppe</string>
+    <string name="share_via_link_section_title">Offentlige links</string>
+    <string name="share_via_link_create_title">Opret delingslink</string>
+    <string name="share_via_link_edit_title">Rediger delingslink</string>
+    <string name="share_via_link_name_label">Linknavn</string>
+    <string name="share_cancel_public_link_button">Annuller</string>
+    <string name="share_confirm_public_link_button">Gem</string>
+    <string name="share_via_link_expiration_date_label">Udløb</string>
+    <string name="share_via_link_password_label">Adgangskode</string>
+    <string name="share_via_link_password_title">Beskyttet</string>
+    <string name="share_via_link_generate_password_button">Generér</string>
+    <string name="share_via_link_copy_password_button">Kopiér</string>
+    <string name="share_via_link_edit_permission_read_only_label">Download og visning</string>
+    <string name="share_via_link_edit_permission_read_and_write_label">Download, visning og upload</string>
+    <string name="share_via_link_edit_permission_upload_only_label">Kun upload (filaflevering)</string>
+    <string name="share_get_public_link_button">Hent link</string>
+    <string name="share_with_title">Del med</string>
+    <string name="share_with_edit_title">Del med %1$s</string>
+
+    <string name="share_search">Søg</string>
+
+    <string name="search_users_and_groups_hint">Søg efter brugere og grupper</string>
+    <string name="share_group_clarification">%1$s (gruppe)</string>
+    <string name="share_remote_clarification">%1$s (ekstern)</string>
+    <string name="share_known_remote_clarification">%1$s (på %2$s)</string>
+
+    <string name="share_sharee_unavailable">Din serverversion understøtter ikke deling med brugere fra klienten.\nKontakt din administrator</string>
+    <string name="share_privilege_can_share">kan dele</string>
+    <string name="share_privilege_can_edit">kan redigere</string>
+    <string name="share_privilege_can_edit_create">oprette</string>
+    <string name="share_privilege_can_edit_change">ændre</string>
+    <string name="share_privilege_can_edit_delete">slette</string>
+    <string name="edit_share_unshare">Stop deling</string>
+    <string name="edit_share_done">færdig</string>
+
+    <string name="action_upload_retry">Prøv igen</string>
+    <string name="action_upload_clear">Ryd</string>
+
+    <string name="local_file_not_found_toast">Filen blev ikke fundet i det lokale filsystem</string>
+    <string name="confirmation_remove_files_alert">Vil du fjerne disse %s elementer?</string>
+    <string name="confirmation_remove_folders_alert">Vil du fjerne de valgte elementer og deres indhold?</string>
+    <string name="failed_upload_quota_exceeded_text">Der er ikke nok plads på kontoen</string>
+    <string name="auth_forbidden">Godkendelse er ikke tilladt</string>
+
+    <string name="actionbar_privacy_policy">Privatlivspolitik</string>
+    <string name="prefs_privacy_policy">Privatlivspolitik</string>
+    <string name="privacy_policy_error">Der opstod en fejl: </string>
+    <string name="service_unavailable">Serveren er ikke tilgængelig.</string>
+
+    <string name="streaming_certificate_error">Streaming kan ikke starte, da der ikke er tillid til serverens certifikat. Filen downloades automatisk.</string>
+    <string name="streaming_unrecognized_input">Dette videoformat understøttes ikke.</string>
+    <string name="streaming_file_not_found_error">Videofilen er ikke længere tilgængelig på serveren.</string>
+    <string name="streaming_crossed_redirection">Streaming er ikke tilladt via omdirigeringer på tværs af adresser.</string>
+    <string name="previewing_video_common_error">Videoen kan ikke afspilles.</string>
+
+    <string name="previewing_video_not_supported">Din Android-version understøtter ikke forhåndsvisning af videoer. Filen downloades automatisk.</string>
+    <string name="streaming_position_not_available">»Placering ikke tilgængelig«</string>
+    <string name="error_no_network_connection">Enheden har ikke forbindelse til et netværk.</string>
+    <string name="share_no_public_links">Der er endnu ikke oprettet offentlige links.</string>
+    <string name="share_no_link_in_this_share">Denne deling har intet link.</string>
+    <string name="share_warning_about_forwarding_public_links">Alle med linket har adgang til filen eller mappen.</string>
+    <string name="share_via_link_default_password">*****</string>
+    <string name="share_via_link_password_enforced_label">Adgangskode *</string>
+    <string name="share_via_link_expiration_date_enforced_label">Udløb *</string>
+    <string name="share_via_link_expiration_date_explanation_label">Det offentlige link udløber senest %1$d dage efter oprettelsen.</string>
+    <string name="share_via_link_default_name_template">Link til %1$s</string>
+    <string name="share_via_link_empty_password">Adgangskoden er tom.</string>
+    <string name="private_link_info">Privat link: Kun personer med adgang til filen eller mappen kan bruge linket. Gem det som en fast henvisning, eller brug det til at henvise andre til delte filer.</string>
+    <string name="file_private_link_error">Der findes ikke et privat link til denne fil.</string>
+    <string name="vault_link_unavailable">Denne krypterede boks kan kun åbnes i browseren, og der findes ikke noget link til den.</string>
+    <string name="download_notification_channel_name">Downloads</string>
+    <string name="download_notification_channel_description">Se navnet på den fil, der downloades, og følg status.</string>
+    <string name="upload_notification_channel_name">Uploads</string>
+    <string name="upload_notification_channel_description">Se navnet på den fil, der uploades, og følg status.</string>
+    <string name="media_service_notification_channel_name">Musikafspiller</string>
+    <string name="media_service_notification_channel_description">Vis musikafspilleren</string>
+    <string name="file_sync_notification_channel_name">Filsynkronisering</string>
+    <string name="file_sync_notification_channel_description">Vis resultatet af filsynkroniseringen</string>
+    <string name="file_sync_conflict_notification_channel_name">Filkonflikter</string>
+    <string name="file_sync_conflict_notification_channel_description">Se filkonflikter, når de opstår.</string>
+    <string name="clicks_to_be_developer">Tryk %1$d gange mere for at aktivere udviklermenuerne</string>
+
+    <string name="rate_dialog_title">Bedøm appen %1$s!</string>
+    <string name="rate_dialog_description">Er du glad for appen? Så brug gerne et øjeblik på at bedømme den. Din feedback er vigtig for os. </string>
+    <string name="button_no_thanks_name">NEJ TAK</string>
+    <string name="button_later_name">SENERE</string>
+    <string name="button_rate_now_name">BEDØM NU</string>
+    <plurals name="items_selected_count">
+        <item quantity="one">%d valgt</item>
+        <item quantity="other">%d valgt</item>
+    </plurals>
+
+    <!-- Welcome to oC intro features -->
+    <string name="welcome_feature_skip_button">Spring over</string>
+    <string name="welcome_feature_1_title">Administrer alle dine synkroniserede filer</string>
+    <string name="welcome_feature_1_text">Du kan kopiere, flytte og slette filer</string>
+    <string name="welcome_feature_2_title">Del filer og mapper</string>
+    <string name="welcome_feature_2_text">Du kan dele privat eller offentligt</string>
+    <string name="welcome_feature_3_title">Flere konti</string>
+    <string name="welcome_feature_3_text">Opret forbindelse til alle dine OpenCloud-servere</string>
+    <string name="welcome_feature_4_title">Upload fra kameraet</string>
+    <string name="welcome_feature_4_text">Dine billeder og videoer uploades automatisk</string>
+    <string name="welcome_feature_5_title">Videostreaming</string>
+    <string name="welcome_feature_5_text">Afspil dine videoer uden at downloade dem</string>
+    <string name="no_browser_installed_alert">Der er ingen browser installeret. Installer en browser for at kunne logge sikkert ind.</string>
+    <string name="common_not_found">elementet blev ikke fundet</string>
+
+    <string name="supports_oauth2_error">Kunne ikke afgøre, om OAuth 2 understøttes.</string>
+    <string name="get_base_url_error">Kunne ikke finde serverens basis-URL.</string>
+    <string name="prefs_http_logs">Log HTTP-anmodninger og -svar</string>
+    <string name="prefs_logs_summary">Logfiler kan indeholde følsomme oplysninger. Du er selv ansvarlig for at dele dem med andre</string>
+
+    <string name="synchronizing_account">Synkroniserer konto</string>
+    <string name="spaces_sync_failed">Arbejdsområderne kunne ikke opdateres</string>
+
+    <!-- Scoped storage migration wizard -->
+    <string name="scoped_storage_wizard_explanation">Der blev fundet %1$s data på dit eksterne lager. De flyttes til enhedens sikre lager. Bagefter fjernes de resterende filer fra det eksterne lager for at undgå dubletter og beskytte dine data.</string>
+    <string name="scoped_storage_wizard_intro">Appen er opdateret. Denne opdatering flytter dine filer til en sikrere placering på enheden. Flytningen er nødvendig og sker kun én gang. Det kan tage et minut eller mere.</string>
+    <string name="scoped_storage_wizard_intro_button">Kom i gang</string>
+    <string name="scoped_storage_wizard_not_enough_space_warning">⚠️ Der er begrænset plads på enheden. Nogle filer kan muligvis ikke flyttes. Kontrollér bagefter, at alle de filer, du har downloadet, stadig findes på enheden.</string>
+    <string name="scoped_storage_wizard_migrate_and_clean_button">Flyt nu</string>
+    <string name="scoped_storage_wizard_migration_completed">Flytningen er fuldført. Dine filer ligger nu på en mere sikker placering.</string>
+    <string name="scoped_storage_wizard_migration_completed_access_files_button">Åbn dine filer</string>
+    <string name="scoped_storage_wizard_migration_in_progress">Flytter dine filer. Lad enheden være tændt.</string>
+    <string name="scoped_storage_wizard_migration_in_progress_button">Arbejder… Vent et øjeblik</string>
+    <string name="scoped_storage_wizard_title">Beskyt dine filer bedre</string>
+
+    <!-- Security Enforced -->
+    <string name="security_enforced_title">Vælg, hvordan appen skal låses:</string>
+    <string name="security_enforced_first_option">Lås med kode</string>
+    <string name="security_enforced_second_option">Mønsterlås</string>
+
+    <string name="folder_upload_some_content_or_sync_devices">Upload filer, eller synkroniser med dine enheder.</string>
+
+    <!-- Webfinger -->
+    <string name="global_proceed">Fortsæt</string>
+    <string name="error_webfinger_username_empty">Brugernavnet er tomt</string>
+
+    <!-- Release Notes -->
+    <string name="release_notes_header">Nyt i %1$s</string>
+    <string name="release_notes_footer">Tak, fordi du bruger %1$s.\n♥️</string>
+    <string name="release_notes_proceed">Fortsæt</string>
+    <string name="release_notes_icon">Ikon for versionsnoter</string>
+    <string name="release_notes_bugfixes_title">Mindre fejlrettelser</string>
+    <string name="release_notes_bugfixes_subtitle">Vi har rettet fejl, så appen fungerer bedre</string>
+    <string name="release_notes_4_5_0_title_feedback_in_previews">Bekræftelse ved ændring af offlineadgang i alle forhåndsvisninger</string>
+    <string name="release_notes_4_5_0_subtitle_feedback_in_previews">Alle forhåndsvisninger viser nu en bekræftelse, når du ændrer offlineadgang. Menuen tilpasses filens status.</string>
+    <string name="release_notes_4_5_0_title_quota_improvements">Bedre visning af lagerforbrug</string>
+    <string name="release_notes_4_5_0_subtitle_quota_improvements">Lagerforbruget opdateres nu oftere ved filhandlinger og opdateringer. Du kan også se det under konti og i sidemenuen.</string>
+    <string name="release_notes_4_5_0_title_light_users">Brugere med begrænset adgang</string>
+    <string name="release_notes_4_5_0_subtitle_light_users">Appen understøtter nu brugere med begrænset adgang (brugere uden personligt arbejdsområde)</string>
+    <string name="release_notes_4_5_1_title_strange_behaviour_apps_provider">Rettelse ved oprettelse af filer via dokumentudbydere</string>
+    <string name="release_notes_4_5_1_subtitle_strange_behaviour_apps_provider">Filer åbnes nu korrekt, når de oprettes via en dokumentudbyder</string>
+    <string name="release_notes_title">OpenCloud-klient</string>
+    <string name="release_notes_initial_release">Velkommen til den første version</string>
+
+
+    <!-- Open in web -->
+    <string name="ic_action_open_in_web">Åbn i browseren</string>
+    <string name="ic_action_open_with_web">Åbn i %1$s (web)</string>
+    <string name="open_in_web_error_generic">Kunne ikke åbne i browseren</string>
+    <string name="open_in_web_error_not_supported">Ingen apps understøtter denne filtype.</string>
+    <string name="open_in_web_error_too_early">Filen er endnu ikke tilgængelig. Prøv igen senere.</string>
+
+    <!-- accounts warning -->
+    <string name="server_accounts_warning_title">Kontoadvarsel</string>
+    <string name="server_accounts_warning_message">Fjern kontoen, og log ind igen for at få adgang til arbejdsområder.</string>
+    <string name="server_accounts_warning_checkbox_message">Vis ikke igen</string>
+    <string name="server_accounts_warning_button">Forstået</string>
+
+    <string name="tab_label_ascii">Tekst</string>
+
+    <string name="apply_to_all_conflicts">Anvend på alle %1$s konflikter</string>
+    <string name="log_file_downloaded">Logfilen er downloadet</string>
+    <string name="go_to_download_folder">Gå til Downloads</string>
+    <string name="log_file_downloaded_description">Logfilen %1$s er gemt i mappen Downloads.</string>
+
+    <!-- DeepLinks -->
+    <string name="invalid_deep_link_format">Ugyldigt linkformat</string>
+    <string name="deep_link_user_no_access">Brugeren har ikke adgang til filen</string>
+    <string name="deep_link_loading">Åbner fil fra link</string>
+
+    <string name="fab_refresh_text">Opdater</string>
+    <string name="fab_refresh_sync_in_progress">Synkronisering er allerede i gang</string>
+
+    <string name="password_policy_min_characters">Mindst %1$d tegn</string>
+    <string name="password_policy_max_characters">Højst %1$d tegn</string>
+    <string name="password_policy_min_digits">Mindst %1$d cifre</string>
+    <string name="password_policy_lowercase_characters">Mindst %1$d små bogstaver</string>
+    <string name="password_policy_uppercase_characters">Mindst %1$d store bogstaver</string>
+    <string name="password_policy_intro">Indtast en adgangskode, der opfylder følgende krav:\n</string>
+    <string name="password_policy_min_special_character">Mindst %1$d af disse specialtegn: »%2$s«</string>
+    <string name="password_policy_error_password_banned">Denne adgangskode bruges ofte. Vælg en adgangskode, der er sværere at gætte.</string>
+
+    <string name="prefs_delete_local_files_entries_never">Aldrig</string>
+    <string name="prefs_delete_local_files_entries_1hour">1 time</string>
+    <string name="prefs_delete_local_files_entries_12hours">12 timer</string>
+    <string name="prefs_delete_local_files_entries_1day">1 dag</string>
+    <string name="prefs_delete_local_files_entries_30days">30 dage</string>
+    <string name="prefs_delete_local_files">Slet lokale kopier</string>
+    <string name="prefs_delete_local_files_summary">Fjern automatisk downloadede filer, der ikke er markeret som tilgængelige offline, når de ikke har været brugt i det valgte tidsrum.\nValgt tidsrum: %1$s</string>
+
+    <string name="insecure_http_url_title_dialog">Usikker HTTP-adresse</string>
+    <string name="insecure_http_url_message_dialog">Den angivne adresse bruger HTTP. Hvis du fortsætter, bliver forbindelsen ikke krypteret med HTTPS.</string>
+    <string name="insecure_http_url_continue_button">Fortsæt</string>
+
+    <string name="clean_data_account_message">Alle downloadede filer på kontoen %1$s, som ikke er markeret som tilgængelige offline, bliver fjernet fra enheden</string>
+    <string name="clean_data_account_title">Fjern lokalt lager</string>
+    <string name="clean_data_account_button_yes">Ryd data</string>
+
+    <string name="content_description_menu">Menu</string>
+    <string name="content_description_manage_accounts">Administrer konti</string>
+    <string name="content_description_search">Søg</string>
+    <string name="content_description_type_view">Visningstype</string>
+    <string name="content_description_image_previewed">Billedet vises</string>
+    <string name="content_description_add_public_link">Tilføj offentligt link</string>
+    <string name="content_description_get_private_link">Hent privat link</string>
+    <string name="content_description_get_public_link">Hent offentligt link</string>
+    <string name="content_description_delete_public_link">Slet offentligt link</string>
+    <string name="content_description_get_edit_public_link">Rediger offentligt link</string>
+    <string name="content_description_remove_account">Fjern konto</string>
+    <string name="content_description_add_new_content">Tilføj nyt indhold</string>
+    <string name="content_description_add_new_content_expanded">Tilføj nyt indhold, udvidet</string>
+    <string name="content_description_clean_account_storage">Ryd kontoens lokale lager</string>
+    <string name="content_description_logo">Logo</string>
+    <string name="content_description_add_share">Tilføj deling</string>
+    <string name="content_description_edit_share">Rediger deling</string>
+    <string name="content_description_delete_share">Slet deling</string>
+    <string name="content_description_file_operations">Handlinger for %1$s</string>
+    <string name="content_description_sort_by_name_ascending">Sortér stigende efter %1$s</string>
+    <string name="content_description_sort_by_name_descending">Sortér faldende efter %1$s</string>
+    <string name="content_description_create_new_folder">Opret ny mappe</string>
+
+    <string name="create_shortcut_dialog_title">Opret en genvej</string>
+    <string name="create_shortcut_dialog_url">URL</string>
+    <string name="create_shortcut_dialog_url_information">Adressen skal begynde med https:// eller http:// for at kunne åbnes i browseren</string>
+    <string name="create_shortcut_dialog_url_error_no_blanks">Adressen må ikke indeholde mellemrum</string>
+    <string name="create_shortcut_dialog_url_extension">.url</string>
+    <string name="open_shortcut_description">Denne genvej henviser til:</string>
+    <string name="open_shortcut_title">Åbn link</string>
+
+    <string name="feedback_dialog_get_in_contact_description"><![CDATA[ Deltag i diskussionen i vores <a href=\"%1$s\"><b>GitHub-projekt</b></a>]]></string>
+
+    <string name="link_role_accessibility">Link</string>
+    <string name="button_role_accessibility">Knap</string>
+
+    <string name="folder_picker_label">Mappevælger</string>
+    <string name="passcode_label">Låsekode</string>
+    <string name="pattern_label">Mønster</string>
+    <string name="receive_external_files_label">Modtag eksterne filer</string>
+    <string name="video_preview_label">Forhåndsvisning af video</string>
+    <string name="release_notes_label">Versionsnoter</string>
+    <string name="image_preview_label">Forhåndsvisning af billede</string>
+    <string name="login_label">Login</string>
+    <string name="whats_new_label">Nyheder</string>
+    <string name="audio_preview_label">Forhåndslytning</string>
+    <string name="details_label">Detaljer</string>
+    <string name="text_preview_label">Forhåndsvisning af tekst</string>
+    <string name="release_notes_title_enhanced_bottom_nav_bar">Tekstetiketter på den nederste menulinje</string>
+    <string name="release_notes_subtitle_bottom_nav_bar">Den nederste menulinje har fået tekstetiketter, og standardmarkeringen viser, hvilken sektion der er valgt</string>
+
+    <string name="add_to_home_screen">Føj til startskærmen</string>
+    <string name="add_to_home_screen_dialog_title">Føj til startskærmen</string>
+    <string name="add_to_home_screen_dialog_add_button">Tilføj</string>
+    <string name="add_to_home_screen_dialog_error_empty">Navnet må ikke være tomt</string>
+    <string name="add_to_home_screen_shortcut_added">Genvejen er føjet til startskærmen</string>
+    <string name="add_to_home_screen_shortcut_not_supported">Det er ikke muligt at føje genveje til startskærmen</string>
+    <string name="add_to_home_screen_shortcut_failed">Genvejen kunne ikke føjes til startskærmen</string>
+    <string name="add_to_home_screen_shortcut_folder_missing">Mappen er ikke længere tilgængelig. Den kan være fjernet eller omdøbt.</string>
+    <string name="add_to_home_screen_dialog_error_length_max">Genvejens navn må højst indeholde %d tegn.</string>
+
+</resources>
