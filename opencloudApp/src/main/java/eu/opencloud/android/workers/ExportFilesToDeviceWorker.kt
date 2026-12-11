@@ -66,9 +66,8 @@ import java.util.UUID
  * Files that are not already available locally, or whose local copy is outdated, are downloaded
  * first and then copied into the target tree. Addresses opencloud-eu/android#180.
  *
- * Exporting only reads: a document in the target folder is never removed before its replacement
- * is complete, and the local copy of a file is never overwritten when it holds changes that are
- * not uploaded yet.
+ * Exporting only adds: a document that is already in the target folder is never replaced, and the
+ * local copy of a file is never overwritten when it holds changes that are not uploaded yet.
  *
  * The selection is not passed through the WorkManager input data (it is unbounded and WorkManager
  * only accepts 10 KiB), but persisted as an export job; only the job id is passed here. The job
@@ -323,13 +322,6 @@ class ExportFilesToDeviceWorker(
     }
 
     private fun exportFolder(ocFolder: OCFile, parent: DocumentFile) {
-        val existing = parent.findFile(ocFolder.fileName)
-        if (existing != null && !existing.isDirectory) {
-            Timber.e("A file named ${ocFolder.fileName} already exists in the target folder, ${ocFolder.remotePath} was not exported")
-            failedCount++
-            return
-        }
-
         // The content is listed before the destination directory is created: a folder that could
         // not be listed must not leave an empty directory behind that cannot be told apart from a
         // legitimately empty one.
@@ -354,7 +346,10 @@ class ExportFilesToDeviceWorker(
             return
         }
 
-        val directory = existing ?: parent.createDirectory(ocFolder.fileName) ?: run {
+        // A folder of the same name is merged into, which replaces nothing because files are never
+        // replaced. It also lets a stopped export go on in the folder it already started.
+        val existing = parent.findFile(ocFolder.fileName)?.takeIf { it.isDirectory }
+        val directory = existing ?: parent.createDirectory(availableName(parent, ocFolder.fileName)) ?: run {
             Timber.e("Could not create the folder ${ocFolder.fileName} in the target folder")
             failedCount++
             return
@@ -379,23 +374,13 @@ class ExportFilesToDeviceWorker(
     private fun exportSingleFile(ocFile: OCFile, parent: DocumentFile) {
         var downloadToDiscard: File? = null
         try {
-            // A folder in the target tree may carry the name of a remote file. Removing it to make
-            // room for the export would delete the whole folder, so such a collision is rejected.
-            rejectDirectoryCollision(parent, ocFile.fileName)
-
             val content = obtainCurrentContent(ocFile)
             downloadToDiscard = content.fileToDiscard
             val mimeType = ocFile.mimeType.ifBlank { MIME_OCTET_STREAM }
-
-            // The download above may have taken a while, so the target folder is checked again.
-            rejectDirectoryCollision(parent, ocFile.fileName)
-
-            val previousExport = parent.findFile(ocFile.fileName)
-            if (previousExport == null) {
-                writeIntoNewDocument(parent, mimeType, ocFile.fileName, content.path)
-            } else {
-                replacePreviousExport(parent, previousExport, mimeType, ocFile.fileName, content.path)
-            }
+            // A document of the same name is kept and the export is saved next to it, the way
+            // Android's own file providers do. The names in use are read after the download, which
+            // may have taken a while.
+            writeIntoNewDocument(parent, mimeType, availableName(parent, ocFile.fileName), content.path)
             exportedCount++
         } catch (retryable: RetryableExportException) {
             if (isStopped) {
@@ -417,12 +402,6 @@ class ExportFilesToDeviceWorker(
         }
     }
 
-    private fun rejectDirectoryCollision(parent: DocumentFile, fileName: String) {
-        if (parent.findFile(fileName)?.isDirectory == true) {
-            throw IOException("A folder named $fileName already exists in the target folder")
-        }
-    }
-
     /**
      * Writes the exported content into a document that does not exist yet. Nothing can be lost
      * here, so the final name is used right away; an incomplete document is removed again.
@@ -438,123 +417,8 @@ class ExportFilesToDeviceWorker(
         }
     }
 
-    /**
-     * Replaces a copy of the file that was exported before, without ever leaving the target folder
-     * without a copy of it.
-     *
-     * The new content is written into a staged document first. The previous copy is then moved
-     * aside and only removed once the staged one carries its name; when the swap does not happen,
-     * for whatever reason, the previous copy is put back and the staged one is dropped. Providers
-     * that cannot rename documents at all fall back to overwriting the previous copy in place, and
-     * the staged document holding the complete new content is only removed once that write
-     * succeeded.
-     */
-    private fun replacePreviousExport(
-        parent: DocumentFile,
-        previousExport: DocumentFile,
-        mimeType: String,
-        fileName: String,
-        sourcePath: String,
-    ) {
-        val staged = createStagedDocument(parent, mimeType, fileName)
-        try {
-            copyInto(staged, sourcePath)
-        } catch (throwable: Throwable) {
-            staged.delete()
-            throw throwable
-        }
-
-        // renameTo() reports a provider that cannot rename with false, but it may just as well
-        // let the failure of the provider through, so both mean the same here.
-        val movedAside = renameDocument(previousExport, temporaryDocumentName(fileName, BACKUP_DOCUMENT_SUFFIX))
-        if (!movedAside) {
-            overwritePreviousExport(previousExport, staged, fileName, sourcePath)
-            return
-        }
-
-        var replaced = false
-        try {
-            if (!staged.renameTo(fileName)) throw IOException("Could not rename the exported copy of $fileName")
-            replaced = true
-        } finally {
-            // Whatever kept the staged copy from taking the name, a returned false as much as a
-            // failure of the provider, the previous copy goes back to its name. Only once it is
-            // really back may the staged copy go: as long as it is not, the staged one is the only
-            // complete copy in the folder and is kept.
-            if (!replaced) {
-                if (renameDocument(previousExport, fileName)) {
-                    staged.delete()
-                } else {
-                    Timber.e(
-                        "$fileName is left in the target folder as ${previousExport.name} (the previous copy) " +
-                            "and as ${staged.name} (the new content)"
-                    )
-                }
-            }
-        }
-
-        if (!previousExport.delete()) {
-            Timber.w("The replaced copy of $fileName could not be removed, it is left as ${previousExport.name}")
-        }
-    }
-
-    /**
-     * Overwrites the previously exported copy in place, for providers that cannot rename documents
-     * at all. This is the one case that cannot be staged: a write that fails halfway leaves the
-     * copy under the real name truncated. The staged document holding the complete new content is
-     * therefore kept, and named in the failure, so that the content itself is never lost.
-     */
-    private fun overwritePreviousExport(
-        previousExport: DocumentFile,
-        staged: DocumentFile,
-        fileName: String,
-        sourcePath: String,
-    ) {
-        try {
-            copyInto(previousExport, sourcePath, mode = MODE_WRITE_TRUNCATE)
-        } catch (throwable: Throwable) {
-            throw IOException(
-                "$fileName could not be replaced in the target folder, its new content is left there as ${staged.name}",
-                throwable,
-            )
-        }
-        if (!staged.delete()) {
-            Timber.w("The temporary copy of $fileName could not be removed, it is left as ${staged.name}")
-        }
-    }
-
-    private fun renameDocument(document: DocumentFile, name: String): Boolean =
-        runCatching { document.renameTo(name) }.getOrElse { throwable ->
-            Timber.w(throwable, "Could not rename ${document.name} to $name")
-            false
-        }
-
-    /**
-     * Creates the document the new content is staged in, under a name that is not in use.
-     *
-     * The name carries a random token instead of a fixed suffix, so a document the user owns is
-     * never removed to make room for it, and it keeps the extension of the exported file, so
-     * providers deriving the extension from the mime type do not append another one.
-     */
-    private fun createStagedDocument(parent: DocumentFile, mimeType: String, fileName: String): DocumentFile {
-        repeat(STAGED_NAME_ATTEMPTS) {
-            val stagedName = temporaryDocumentName(fileName, STAGED_DOCUMENT_SUFFIX)
-            if (parent.findFile(stagedName) == null) {
-                return parent.createFile(mimeType, stagedName)
-                    ?: throw IOException("Could not create $fileName in the target folder")
-            }
-        }
-        throw IOException("Could not create a temporary copy of $fileName in the target folder")
-    }
-
-    private fun temporaryDocumentName(fileName: String, suffix: String): String {
-        val separatorIndex = fileName.lastIndexOf('.')
-        val hasExtension = separatorIndex > 0 && separatorIndex < fileName.length - 1
-        val baseName = (if (hasExtension) fileName.substring(0, separatorIndex) else fileName).take(MAX_BASE_NAME_LENGTH)
-        val extension = if (hasExtension) fileName.substring(separatorIndex + 1) else ""
-        val token = UUID.randomUUID().toString().take(NAME_TOKEN_LENGTH)
-        return baseName + "." + token + suffix + (if (hasExtension) ".$extension" else "")
-    }
+    private fun availableName(parent: DocumentFile, fileName: String): String =
+        ExportDocumentNames.available(fileName, parent.listFiles().mapNotNullTo(mutableSetOf()) { it.name })
 
     /**
      * Copies the content into a document of the target folder. The copy is given up as soon as the
@@ -562,8 +426,8 @@ class ExportFilesToDeviceWorker(
      * writing, and two runs writing into the same documents must not overlap any longer than one
      * block of data.
      */
-    private fun copyInto(target: DocumentFile, sourcePath: String, mode: String = MODE_WRITE) {
-        appContext.contentResolver.openOutputStream(target.uri, mode)?.use { output ->
+    private fun copyInto(target: DocumentFile, sourcePath: String) {
+        appContext.contentResolver.openOutputStream(target.uri, MODE_WRITE)?.use { output ->
             File(sourcePath).inputStream().use { input ->
                 val buffer = ByteArray(COPY_BUFFER_SIZE)
                 while (true) {
@@ -715,13 +579,7 @@ class ExportFilesToDeviceWorker(
     companion object {
         const val KEY_PARAM_EXPORT_JOB_ID = "KEY_PARAM_EXPORT_JOB_ID"
         private const val MIME_OCTET_STREAM = "application/octet-stream"
-        private const val STAGED_DOCUMENT_SUFFIX = ".exporttmp"
-        private const val BACKUP_DOCUMENT_SUFFIX = ".exportbak"
-        private const val STAGED_NAME_ATTEMPTS = 5
-        private const val NAME_TOKEN_LENGTH = 8
-        private const val MAX_BASE_NAME_LENGTH = 64
         private const val MODE_WRITE = "w"
-        private const val MODE_WRITE_TRUNCATE = "wt"
         private const val COPY_BUFFER_SIZE = 8 * 1024
         private const val MAX_EXPORT_ATTEMPTS = 5
         private const val CHECKPOINT_KEY_SEPARATOR = "\u0000"
