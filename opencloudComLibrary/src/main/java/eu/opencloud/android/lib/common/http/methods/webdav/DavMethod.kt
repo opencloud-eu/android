@@ -80,14 +80,12 @@ abstract class DavMethod protected constructor(url: URL) : HttpBaseMethod(url) {
                 .build()
             httpException.code
         } catch (httpException: HttpException) {
-            // The check below should be included in okhttp library, method ResponseBody.create(
-            // TODO check most recent versions of okhttp to see if this is already fixed and try to update if so
-            if (response.body?.contentType() != null) {
-                val responseBody = (httpException.responseBody ?: "").toResponseBody(response.body?.contentType())
-                response = response.newBuilder()
-                    .body(responseBody)
-                    .build()
-            }
+            // The DAV client has closed the original body. Keep it readable for error mapping
+            // even when a server returns an empty response without a Content-Type (e.g. 403).
+            val responseBody = (httpException.responseBody ?: "").toResponseBody(response.body?.contentType())
+            response = response.newBuilder()
+                .body(responseBody)
+                .build()
             httpException.code
         }
 }

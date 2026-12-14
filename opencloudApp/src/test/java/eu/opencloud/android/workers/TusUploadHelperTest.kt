@@ -21,15 +21,23 @@ package eu.opencloud.android.workers
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import eu.opencloud.android.domain.capabilities.model.OCCapability
+import eu.opencloud.android.domain.exceptions.ForbiddenException
+import eu.opencloud.android.domain.exceptions.QuotaExceededException
+import eu.opencloud.android.domain.exceptions.ServerNotReachableException
+import eu.opencloud.android.domain.exceptions.UnauthorizedException
+import eu.opencloud.android.domain.exceptions.UnhandledHttpCodeException
 import eu.opencloud.android.domain.transfers.TransferRepository
 import eu.opencloud.android.lib.common.OpenCloudClient
+import eu.opencloud.android.lib.common.network.OnDatatransferProgressListener
 import eu.opencloud.android.lib.resources.files.tus.TusChecksumHelper
 import eu.opencloud.android.testutil.OC_TRANSFER
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -44,6 +52,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.net.UnknownHostException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -55,6 +64,7 @@ class TusUploadHelperTest {
     @Before
     fun setUp() {
         server = MockWebServer()
+        server.dispatcher = QueueDispatcher().apply { setFailFast(true) }
         server.start()
         transferRepository = mockk(relaxed = true)
         every { transferRepository.updateTusState(any(), any(), any(), any(), any(), any(), any(), any()) } returns Unit
@@ -144,7 +154,6 @@ class TusUploadHelperTest {
     @Test
     fun upload_resumesExistingSessionFromServerOffset() {
         val localFile = tempFileWithBytes(byteArrayOf(1, 2, 3, 4, 5))
-        val existingTusUrl = server.url("/uploads/existing-session").toString()
         server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "2"))
         server.enqueue(
             MockResponse()
@@ -154,19 +163,7 @@ class TusUploadHelperTest {
         )
         val progress = mutableListOf<Long>()
 
-        val resultEtag = TusUploadHelper(transferRepository).upload(
-            client = newClient(),
-            transfer = OC_TRANSFER.copy(tusUploadUrl = existingTusUrl),
-            uploadId = UPLOAD_ID,
-            localPath = localFile.absolutePath,
-            remotePath = "/Photos/image.jpg",
-            fileSize = localFile.length(),
-            mimeType = "image/jpeg",
-            lastModified = null,
-            tusSupport = tusSupport(maxChunkSize = 3),
-            progressListener = null,
-            progressCallback = { offset, _ -> progress += offset },
-        )
+        val resultEtag = resumeUpload(localFile) { offset, _ -> progress += offset }
 
         assertEquals("remote-etag", resultEtag)
         assertEquals(listOf(2L, 5L), progress)
@@ -180,6 +177,7 @@ class TusUploadHelperTest {
         assertEquals("/uploads/existing-session", patchRequest.path)
         assertEquals("2", patchRequest.getHeader("Upload-Offset"))
         assertNull(patchRequest.getHeader("Upload-Checksum"))
+        assertArrayEquals(byteArrayOf(3, 4, 5), patchRequest.body.readByteArray())
 
         verify(exactly = 1) {
             transferRepository.updateTusState(
@@ -193,6 +191,172 @@ class TusUploadHelperTest {
                 tusUploadConcat = null,
             )
         }
+    }
+
+    @Test
+    fun upload_cancelledAfterChunkResumesAtLastServerOffsetWithoutResendingBytes() {
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3, 4, 5))
+        val helper = TusUploadHelper(transferRepository)
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "3"))
+
+        assertThrows(CancellationException::class.java) {
+            resumeUpload(file, helper) { offset, _ -> if (offset == 3L) helper.cancel() }
+        }
+        assertEquals(2, server.requestCount)
+        assertEquals("HEAD", server.takeRequest().method)
+        assertArrayEquals(byteArrayOf(1, 2, 3), server.takeRequest().body.readByteArray())
+        verifySessionUnchanged()
+
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "3"))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "5").addHeader("ETag", "done"))
+        assertEquals("done", resumeUpload(file))
+        assertEquals(4, server.requestCount)
+        assertEquals("HEAD", server.takeRequest().method)
+        val patch = server.takeRequest()
+        assertEquals("PATCH", patch.method)
+        assertEquals("/uploads/existing-session", patch.path)
+        assertEquals("3", patch.getHeader("Upload-Offset"))
+        assertArrayEquals(byteArrayOf(4, 5), patch.body.readByteArray())
+    }
+
+    @Test
+    fun upload_cancelledDuringPatchSkipsOffsetRecovery() {
+        val helper = TusUploadHelper(transferRepository)
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+        server.enqueue(MockResponse().setResponseCode(409))
+
+        assertThrows(CancellationException::class.java) {
+            resumeUpload(file, helper, listener = OnDatatransferProgressListener { _, _, _, _ -> helper.cancel() })
+        }
+        assertTrue(server.requestCount <= 2)
+        verifySessionUnchanged()
+    }
+
+    @Test
+    fun upload_stopAtFinalOffsetStillCompletesAndClearsSession() {
+        val helper = TusUploadHelper(transferRepository)
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "3"))
+
+        // The server already has every byte, so the stop must not turn this into a cancelled upload.
+        assertNull(resumeUpload(file, helper) { _, _ -> helper.cancel() })
+        assertEquals(1, server.requestCount)
+        verifySessionCleared()
+    }
+
+    @Test
+    fun upload_stopAfterFinalPatchKeepsTheFinishedUpload() {
+        val helper = TusUploadHelper(transferRepository)
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "3").addHeader("ETag", "done"))
+
+        val etag = resumeUpload(file, helper) { offset, _ -> if (offset == 3L) helper.cancel() }
+
+        assertEquals("done", etag)
+        assertEquals(2, server.requestCount)
+        verifySessionCleared()
+    }
+
+    @Test
+    fun upload_offsetBeyondFileSizeDropsTheSessionInsteadOfRetryingItForever() {
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "9"))
+
+        assertThrows(IOException::class.java) { resumeUpload(tempFileWithBytes(byteArrayOf(1, 2))) }
+        assertEquals(1, server.requestCount)
+        verifySessionCleared()
+    }
+
+    @Test
+    fun upload_serverErrorsAfterRetriesSurfaceAsTheServerErrorNotAnIoException() {
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+        repeat(5) {
+            server.enqueue(MockResponse().setResponseCode(500))
+            server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+        }
+
+        val thrown = assertThrows(UnhandledHttpCodeException::class.java) { resumeUpload(file) }
+
+        assertEquals(500, thrown.httpCode)
+        // The worker retries this later (transient) instead of looping inside TUS or giving up silently.
+        assertEquals(UploadFailureAction.RETRY, thrown.uploadFailureAction())
+        assertEquals(11, server.requestCount)
+    }
+
+    @Test
+    fun remotePathOfSession_followsTheNameTheSessionWasCreatedFor() {
+        val metadata = "filename=report (1).pdf;mimetype=application/pdf;mtime=1700000000;checksum=sha1 abc"
+
+        assertEquals(
+            "/docs/report (1).pdf",
+            TusUploadHelper.remotePathOfSession("/docs/report.pdf", metadata),
+        )
+        assertEquals(
+            "/report (1).pdf",
+            TusUploadHelper.remotePathOfSession("/report.pdf", metadata),
+        )
+        assertNull(TusUploadHelper.remotePathOfSession("/docs/report.pdf", null))
+        assertNull(TusUploadHelper.remotePathOfSession("/docs/report.pdf", "mimetype=application/pdf"))
+        assertNull(TusUploadHelper.remotePathOfSession("/docs/report.pdf", "filename=;mimetype=application/pdf"))
+    }
+
+    @Test
+    fun upload_failedHeadPropagatesNetworkErrorWithoutPatchingFromZero() {
+        val client = mockk<OpenCloudClient>(relaxed = true)
+        every { client.account } returns null
+        every { client.executeHttpMethod(any()) } throws UnknownHostException()
+
+        assertThrows(ServerNotReachableException::class.java) {
+            resumeUpload(tempFileWithBytes(byteArrayOf(1, 2, 3)), client = client)
+        }
+        verify(exactly = 1) { client.executeHttpMethod(any()) }
+        verifySessionUnchanged()
+    }
+
+    @Test
+    fun upload_permanentPatchFailuresPropagateWithoutOffsetRecovery() {
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3))
+        for ((status, error) in listOf(
+            401 to UnauthorizedException::class.java,
+            403 to ForbiddenException::class.java,
+            507 to QuotaExceededException::class.java,
+        )) {
+            server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+            server.enqueue(MockResponse().setResponseCode(status))
+            assertThrows(error) { resumeUpload(file) }
+            assertEquals("HEAD", server.takeRequest().method)
+            assertEquals("PATCH", server.takeRequest().method)
+        }
+        assertEquals(6, server.requestCount)
+        verifySessionUnchanged()
+    }
+
+    @Test
+    fun upload_offsetConflictStillRecoversFromServer() {
+        val file = tempFileWithBytes(byteArrayOf(1, 2, 3, 4, 5))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "0"))
+        server.enqueue(MockResponse().setResponseCode(409))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "3"))
+        server.enqueue(MockResponse().setResponseCode(204).addHeader("Upload-Offset", "5").addHeader("ETag", "done"))
+
+        assertEquals("done", resumeUpload(file))
+        assertEquals(4, server.requestCount)
+        assertEquals("HEAD", server.takeRequest().method)
+        assertEquals("PATCH", server.takeRequest().method)
+        assertEquals("HEAD", server.takeRequest().method)
+        assertArrayEquals(byteArrayOf(4, 5), server.takeRequest().body.readByteArray())
+    }
+
+    @Test
+    fun upload_missingSessionClearsStateForRestart() {
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        assertThrows(IOException::class.java) { resumeUpload(tempFileWithBytes(byteArrayOf(1, 2))) }
+        assertEquals(1, server.requestCount)
+        verify(exactly = 1) { transferRepository.updateTusState(UPLOAD_ID, null, null, null, null, null, null, null) }
     }
 
     @Test
@@ -284,6 +448,34 @@ class TusUploadHelperTest {
         )
 
         assertTrue(shouldAttemptTusUpload)
+    }
+
+    private fun resumeUpload(
+        file: File,
+        helper: TusUploadHelper = TusUploadHelper(transferRepository),
+        client: OpenCloudClient = newClient(),
+        listener: OnDatatransferProgressListener? = null,
+        progress: ((Long, Long) -> Unit)? = null,
+    ): String? = helper.upload(
+        client = client,
+        transfer = OC_TRANSFER.copy(tusUploadUrl = server.url("/uploads/existing-session").toString()),
+        uploadId = UPLOAD_ID,
+        localPath = file.absolutePath,
+        remotePath = "/Photos/image.jpg",
+        fileSize = file.length(),
+        mimeType = "image/jpeg",
+        lastModified = null,
+        tusSupport = tusSupport(maxChunkSize = 3),
+        progressListener = listener,
+        progressCallback = progress,
+    )
+
+    private fun verifySessionCleared() {
+        verify(exactly = 1) { transferRepository.updateTusState(UPLOAD_ID, null, null, null, null, null, null, null) }
+    }
+
+    private fun verifySessionUnchanged() {
+        verify(exactly = 0) { transferRepository.updateTusState(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     private fun newClient(): OpenCloudClient =

@@ -38,12 +38,6 @@ import eu.opencloud.android.data.executeRemoteOperation
 import eu.opencloud.android.data.providers.LocalStorageProvider
 import eu.opencloud.android.domain.automaticuploads.model.UploadBehavior
 import eu.opencloud.android.domain.exceptions.LocalFileNotFoundException
-import eu.opencloud.android.domain.exceptions.NetworkErrorException
-import eu.opencloud.android.domain.exceptions.NoConnectionWithServerException
-import eu.opencloud.android.domain.exceptions.NoNetworkConnectionException
-import eu.opencloud.android.domain.exceptions.ServerConnectionTimeoutException
-import eu.opencloud.android.domain.exceptions.ServerNotReachableException
-import eu.opencloud.android.domain.exceptions.ServerResponseTimeoutException
 import eu.opencloud.android.domain.exceptions.UnauthorizedException
 import eu.opencloud.android.domain.files.usecases.CleanConflictUseCase
 import eu.opencloud.android.domain.files.usecases.GetFileByRemotePathUseCase
@@ -51,8 +45,6 @@ import eu.opencloud.android.domain.files.usecases.GetWebDavUrlForSpaceUseCase
 import eu.opencloud.android.domain.files.usecases.SaveFileOrFolderUseCase
 import eu.opencloud.android.domain.transfers.TransferRepository
 import eu.opencloud.android.domain.transfers.model.OCTransfer
-import eu.opencloud.android.domain.transfers.model.TransferResult
-import eu.opencloud.android.domain.transfers.model.TransferStatus
 import eu.opencloud.android.extensions.parseError
 import eu.opencloud.android.domain.capabilities.usecases.GetStoredCapabilitiesUseCase
 import eu.opencloud.android.lib.common.OpenCloudAccount
@@ -70,9 +62,9 @@ import eu.opencloud.android.utils.MediaLocationUtils
 import eu.opencloud.android.utils.MimetypeIconUtil
 import eu.opencloud.android.utils.NotificationUtils
 import eu.opencloud.android.utils.UPLOAD_NOTIFICATION_CHANNEL_ID
-import eu.opencloud.android.utils.RemoteFileUtils.getAvailableRemotePath
+import eu.opencloud.android.utils.RemoteFileUtils
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -103,13 +95,15 @@ class UploadFileFromContentUriWorker(
     private var spaceWebDavUrl: String? = null
 
     private lateinit var uploadFileOperation: UploadFileFromFileSystemOperation
-    private val tusUploadHelper by lazy { TusUploadHelper(transferRepository) }
+    private val tusUploadHelper by lazy {
+        TusUploadHelper(transferRepository) { isStopped || !foregroundScope.isActive }
+    }
 
     private var lastPercent = -1
 
     private var foregroundInitialized = false
     private var currentForegroundProgress = -1
-    private val foregroundScope = CoroutineScope(Dispatchers.IO)
+    private lateinit var foregroundScope: CoroutineScope
 
     private val transferRepository: TransferRepository by inject()
     private val getWebdavUrlForSpaceUseCase: GetWebDavUrlForSpaceUseCase by inject()
@@ -120,35 +114,36 @@ class UploadFileFromContentUriWorker(
 
     private var finalEtag: String = ""
 
-    override suspend fun doWork(): Result = try {
-        prepareFile()
-        startForeground()
-        val clientForThisUpload = getClientForThisUpload()
-        checkParentFolderExistence(clientForThisUpload)
-        checkNameCollisionAndGetAnAvailableOneInCase(clientForThisUpload)
-        uploadDocument(clientForThisUpload)
-        resolveFinalEtagIfNeeded(clientForThisUpload)
-        updateUploadsDatabaseWithResult(null)
-        updateFilesDatabaseWithLatestDetails()
-        Result.success()
-    }catch (throwable: Throwable) {
-        Timber.e(throwable)
+    // Set when an earlier attempt already put these exact bytes on the server (its response was lost).
+    private var alreadyUploaded = false
 
-        if (shouldRetry(throwable)) {
-            Timber.i("Retrying upload %d after transient failure", uploadIdInStorageManager)
-            Result.retry()
-        }else {
-            showNotification(throwable)
-            updateUploadsDatabaseWithResult(throwable)
-            Result.failure()
+    override suspend fun doWork(): Result {
+        if (!areParametersValid()) return Result.failure()
+
+        return runUploadAttempt(
+            uploadId = uploadIdInStorageManager,
+            status = ocTransfer.status,
+            repository = transferRepository,
+            notifyFailure = ::showNotification,
+            onSuccess = ::updateFilesDatabaseWithLatestDetails,
+        ) { progressScope ->
+            foregroundScope = progressScope
+            // Copying a large file can outlast the background execution limit, so go foreground first.
+            startForeground()
+            prepareFile()
+            ensureUploadActive()
+            val client = getClientForThisUpload()
+            ensureUploadActive()
+            checkParentFolderExistence(client)
+            ensureUploadActive()
+            checkNameCollisionAndGetAnAvailableOneInCase(client)
+            ensureUploadActive()
+            uploadDocument(client)
+            resolveFinalEtagIfNeeded(client)
         }
     }
 
     private fun prepareFile() {
-        if (!areParametersValid()) return
-
-        transferRepository.updateTransferStatusToInProgressById(uploadIdInStorageManager)
-
         spaceWebDavUrl =
             getWebdavUrlForSpaceUseCase(GetWebDavUrlForSpaceUseCase.Params(accountName = account.name, spaceId = ocTransfer.spaceId))
 
@@ -215,10 +210,8 @@ class UploadFileFromContentUriWorker(
         transferRepository.getTransferById(uploadIdInStorageManager).also {
             if (it != null) {
                 Timber.d("Upload with id ($uploadIdInStorageManager) has been found in database.")
-                Timber.d("Upload info: $it")
             }else {
                 Timber.w("Upload with id ($uploadIdInStorageManager) has not been found in database.")
-                Timber.w("$uploadPath won't be uploaded")
             }
         }
 
@@ -358,24 +351,58 @@ class UploadFileFromContentUriWorker(
     }
 
     private fun checkNameCollisionAndGetAnAvailableOneInCase(client: OpenCloudClient) {
+        val sessionPath = TusUploadHelper.remotePathOfSession(uploadPath, ocTransfer.tusUploadMetadata)
+            .takeIf { !ocTransfer.tusUploadUrl.isNullOrBlank() }
+        if (sessionPath != null) {
+            // The pending session targets this name, which may be a renamed one. Resolving again would
+            // finish the upload under one name and record it under another.
+            uploadPath = sessionPath
+            return
+        }
+
         Timber.d("Checking name collision in server")
-        val remotePath = getAvailableRemotePath(
+        val resolution = RemoteFileUtils.resolveRemotePath(
             openCloudClient = client,
             remotePath = uploadPath,
             spaceWebDavUrl = spaceWebDavUrl,
             isUserLogged = AccountUtils.getCurrentOpenCloudAccount(appContext) != null,
+            earlierCopy = earlierCopyOrNull(),
         )
-        if (remotePath != uploadPath) {
-            uploadPath = remotePath
-            Timber.d("Name collision detected, let's rename it to %s", remotePath)
+        if (resolution.path != uploadPath) {
+            uploadPath = resolution.path
+            Timber.d("Name collision detected, let's rename it to %s", resolution.path)
+        }
+        if (resolution.alreadyUploaded) {
+            alreadyUploaded = true
+            finalEtag = resolution.etag
         }
     }
 
-    private fun uploadDocument(client: OpenCloudClient) {
+    /**
+     * On a retry, what a copy of this file left behind by an earlier attempt looks like. Null on the first
+     * run, and when the checksum needed to recognise it was never stored (then no attempt reached the upload).
+     */
+    private fun earlierCopyOrNull(): RemoteFileUtils.EarlierCopy? {
+        val size = File(cachePath).length()
+        if (runAttemptCount == 0 || size <= 0) return null
+        val sha1 = TusChecksumHelper.parseStoredChecksum(ocTransfer.tusUploadChecksum)
+            ?.takeIf { it.uploadAlgorithm == TusChecksumHelper.SHA1_WIRE_ALGORITHM }
+            ?.hex
+            ?: return null
+        return RemoteFileUtils.EarlierCopy(size = size, sha1Hex = sha1)
+    }
+
+    private suspend fun uploadDocument(client: OpenCloudClient) {
         val cacheFile = File(cachePath)
         mimeType = MimetypeIconUtil.getBestMimeTypeByFilename(uploadPath)
         fileSize = cacheFile.length()
         ensureValidLastModified(null, cacheFile)
+
+        if (alreadyUploaded) {
+            Timber.i("Upload %d is already on the server, skipping the transfer", uploadIdInStorageManager)
+            removeCacheFile()
+            return
+        }
 
         val capabilitiesForAccount = getStoredCapabilitiesUseCase(
             GetStoredCapabilitiesUseCase.Params(
@@ -399,6 +426,7 @@ class UploadFileFromContentUriWorker(
         // this only hashes the cached copy again when it is reused without a stored checksum
         // (pre-checksum DB rows, or TUS state cleared after a failed attempt).
         ensureOriginalTusChecksum()
+        ensureUploadActive()
 
         if (shouldTryTus) {
             Timber.d(
@@ -419,18 +447,17 @@ class UploadFileFromContentUriWorker(
                     lastModified = null,
                     tusSupport = tusSupport,
                     progressListener = this,
-                    progressCallback = ::updateProgressFromTus,
+                    progressCallback = ::updateProgress,
                     spaceWebDavUrl = spaceWebDavUrl,
                 )
                 if (!returnedEtag.isNullOrBlank()) {
                     finalEtag = returnedEtag
                 }
                 true
-            }catch (throwable: Throwable) {
-                Timber.w(throwable, "TUS upload failed, falling back to single PUT")
-                if (shouldRetry(throwable)) {
-                    throw throwable
-                }
+            } catch (error: Exception) {
+                ensureUploadActive()
+                if (error.uploadFailureAction() != UploadFailureAction.FALLBACK) throw error
+                Timber.w("TUS fallback to PUT for upload %d after %s", uploadIdInStorageManager, error.javaClass.simpleName)
                 false
             }
 
@@ -448,9 +475,8 @@ class UploadFileFromContentUriWorker(
             )
         }
 
-        Timber.d("Falling back to single PUT upload for %s", uploadPath)
+        ensureUploadActive()
         uploadPlainFile(client)
-        clearTusState()
         removeCacheFile()
     }
 
@@ -476,7 +502,7 @@ class UploadFileFromContentUriWorker(
     }
 
     private fun resolveFinalEtagIfNeeded(client: OpenCloudClient) {
-        if (FileEtagNormalizer.normalize(finalEtag) != null) return
+        if (isStopped || FileEtagNormalizer.normalize(finalEtag) != null) return
 
         finalEtag = try {
             executeRemoteOperation {
@@ -485,28 +511,12 @@ class UploadFileFromContentUriWorker(
                     spaceWebDavUrl = spaceWebDavUrl,
                 ).execute(client)
             }.etag.orEmpty()
-        } catch (e: Throwable) {
-            Timber.w(e, "Could not resolve final ETag for %s after upload", uploadPath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w("Could not resolve final ETag for upload %d after %s", uploadIdInStorageManager, e.javaClass.simpleName)
             ""
         }
-    }
-
-    private fun updateProgressFromTus(offset: Long, totalSize: Long) {
-        if (this.isStopped) {
-            Timber.w("Cancelling TUS upload. The worker is stopped by user or system")
-            tusUploadHelper.cancel()
-        }
-
-        if (totalSize <= 0) return
-        val percent: Int = (100.0 * offset.toDouble() / totalSize.toDouble()).toInt()
-        if (percent == lastPercent) return
-
-        CoroutineScope(Dispatchers.IO).launch {
-            val progress = workDataOf(DownloadFileWorker.WORKER_KEY_PROGRESS to percent)
-            setProgress(progress)
-        }
-        scheduleForegroundUpdate(percent)
-        lastPercent = percent
     }
 
     private fun removeCacheFile() {
@@ -566,37 +576,6 @@ class UploadFileFromContentUriWorker(
             tusUploadConcat = null,
         )
     }
-
-    private fun shouldRetry(throwable: Throwable?): Boolean {
-        if (throwable == null) return false
-        if (throwable is UnauthorizedException || throwable is LocalFileNotFoundException) return false
-        if (throwable is CancellationException) return true
-        if (throwable is IOException) return true
-        // Retry on network-related exceptions
-        if (throwable is NoConnectionWithServerException) return true
-        if (throwable is NoNetworkConnectionException) return true
-        if (throwable is ServerNotReachableException) return true
-        if (throwable is ServerConnectionTimeoutException) return true
-        if (throwable is ServerResponseTimeoutException) return true
-        if (throwable is NetworkErrorException) return true
-        return shouldRetry(throwable.cause)
-    }
-
-    private fun updateUploadsDatabaseWithResult(throwable: Throwable?) {
-        transferRepository.updateTransferWhenFinished(
-            id = uploadIdInStorageManager,
-            status = getUploadStatusForThrowable(throwable),
-            transferEndTimestamp = System.currentTimeMillis(),
-            lastResult = TransferResult.fromThrowable(throwable)
-        )
-    }
-
-    private fun getUploadStatusForThrowable(throwable: Throwable?): TransferStatus =
-        if (throwable == null) {
-            TransferStatus.TRANSFER_SUCCEEDED
-        }else {
-            TransferStatus.TRANSFER_FAILED
-        }
 
     private fun updateFilesDatabaseWithLatestDetails() {
         val currentTime = System.currentTimeMillis()
@@ -660,20 +639,26 @@ class UploadFileFromContentUriWorker(
         totalTransferredSoFar: Long,
         totalToTransfer: Long,
         filePath: String
-    ) {
-        if (this.isStopped) {
-            Timber.w("Cancelling upload operation. The worker is stopped by user or system")
+    ) = updateProgress(totalTransferredSoFar, totalToTransfer)
+
+    private fun updateProgress(totalTransferredSoFar: Long, totalToTransfer: Long) {
+        if (isStopped || !foregroundScope.isActive) {
             if (::uploadFileOperation.isInitialized) {
                 uploadFileOperation.cancel()
                 uploadFileOperation.removeDataTransferProgressListener(this)
+            } else {
+                tusUploadHelper.cancel()
             }
+            return
         }
 
+        if (totalToTransfer <= 0) return
         val percent: Int = (100.0 * totalTransferredSoFar.toDouble() / totalToTransfer.toDouble()).toInt()
         if (percent == lastPercent) return
 
         // Set current progress. Observers will listen.
-        CoroutineScope(Dispatchers.IO).launch {
+        foregroundScope.launch {
+            if (isStopped) return@launch
             val progress = workDataOf(DownloadFileWorker.WORKER_KEY_PROGRESS to percent)
             setProgress(progress)
         }
@@ -688,6 +673,8 @@ class UploadFileFromContentUriWorker(
         currentForegroundProgress = Int.MIN_VALUE
         try {
             setForeground(createForegroundInfo(-1))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.w(e, "Failed to set foreground for upload worker")
         }
@@ -699,8 +686,11 @@ class UploadFileFromContentUriWorker(
         if (progress == currentForegroundProgress) return
         currentForegroundProgress = progress
         foregroundScope.launch {
+            if (isStopped) return@launch
             try {
                 setForeground(createForegroundInfo(progress))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.w(e, "Failed to update foreground notification")
             }
