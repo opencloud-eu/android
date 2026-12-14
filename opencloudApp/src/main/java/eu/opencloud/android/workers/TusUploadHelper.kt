@@ -2,18 +2,19 @@ package eu.opencloud.android.workers
 
 import eu.opencloud.android.data.executeRemoteOperation
 import eu.opencloud.android.domain.capabilities.model.OCCapability
+import eu.opencloud.android.domain.exceptions.FileNotFoundException
 import eu.opencloud.android.domain.transfers.TransferRepository
 import eu.opencloud.android.domain.transfers.model.OCTransfer
 import eu.opencloud.android.lib.common.OpenCloudClient
 import eu.opencloud.android.lib.common.http.HttpConstants
 import eu.opencloud.android.lib.common.network.OnDatatransferProgressListener
-
+import eu.opencloud.android.lib.common.operations.RemoteOperationResult
 import eu.opencloud.android.lib.resources.files.chunks.ChunkedUploadFromFileSystemOperation
 import eu.opencloud.android.lib.resources.files.tus.CreateTusUploadRemoteOperation
 import eu.opencloud.android.lib.resources.files.tus.GetTusUploadOffsetRemoteOperation
 import eu.opencloud.android.lib.resources.files.tus.PatchTusUploadChunkRemoteOperation
 import eu.opencloud.android.lib.resources.files.tus.TusChecksumHelper
-import eu.opencloud.android.domain.exceptions.FileNotFoundException
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import java.io.File
 import kotlin.math.min
@@ -23,15 +24,23 @@ import kotlin.math.min
  */
 class TusUploadHelper(
     private val transferRepository: TransferRepository,
+    private val isStopped: () -> Boolean = { false },
 ) {
     @Volatile
     private var cancelled = false
+    @Volatile
     private var activePatchOperation: PatchTusUploadChunkRemoteOperation? = null
 
     fun cancel() {
         cancelled = true
         Timber.d("TUS: upload cancellation requested")
         activePatchOperation?.cancel()
+    }
+
+    private fun isCancelled(): Boolean = cancelled || isStopped()
+
+    private fun ensureNotCancelled() {
+        if (isCancelled()) throw CancellationException("TUS upload cancelled")
     }
 
     /**
@@ -53,8 +62,7 @@ class TusUploadHelper(
         progressCallback: ((Long, Long) -> Unit)? = null,
         spaceWebDavUrl: String? = null,
     ) : String? {
-        // Reset cancelled state for new upload
-        cancelled = false
+        ensureNotCancelled()
         val fileChecksum = TusChecksumHelper.parseStoredChecksum(transfer.tusUploadChecksum)
             ?.takeIf { it.uploadAlgorithm == TusChecksumHelper.SHA1_WIRE_ALGORITHM }
         Timber.d("TUS: starting upload for %s size=%d", remotePath, fileSize)
@@ -73,7 +81,15 @@ class TusUploadHelper(
             tusSupport = tusSupport,
         )
 
-        val offset = fetchCurrentOffset(client, resolvedTusUrl, createdOffset)
+        // A successful POST must be persisted even if the worker stopped while it was in flight.
+        ensureNotCancelled()
+        val offset = createdOffset ?: fetchCurrentOffset(client, resolvedTusUrl, uploadId)
+        if (offset !in 0L..fileSize) {
+            // This session cannot belong to the file we have (e.g. the source changed). Keeping it would
+            // make every retry fail the same way, so drop it and let the next attempt start a new one.
+            clearTusState(uploadId)
+            throw java.io.IOException("TUS: invalid offset $offset for file size $fileSize")
+        }
         Timber.d("TUS: resume offset %d / %d", offset, fileSize)
         progressCallback?.invoke(offset, fileSize)
 
@@ -90,9 +106,13 @@ class TusUploadHelper(
             checksumAlgorithm = fileChecksum?.uploadAlgorithm,
         )
 
-        verifyUploadCompletion(finalOffset, fileSize, uploadId)
+        // From here on the server holds every byte. A stop that arrives now must not turn a finished
+        // upload into a cancelled one: a replay could find the session gone and upload the file again.
+        verifyUploadCompletion(finalOffset, fileSize)
 
-        return finalizeEtag(client, remotePath, spaceWebDavUrl, finalEtag, fileSize)
+        val etag = finalizeEtag(client, remotePath, spaceWebDavUrl, finalEtag, fileSize)
+        clearTusState(uploadId, checkCancelled = false)
+        return etag
     }
 
     private fun prepareUpload(
@@ -178,32 +198,24 @@ class TusUploadHelper(
         return Pair(resolvedTusUrl, createdOffset)
     }
 
-    private fun fetchCurrentOffset(
-        client: OpenCloudClient,
-        resolvedTusUrl: String,
-        createdOffset: Long?
-    ): Long = if (createdOffset != null) {
-        createdOffset
-    } else {
-        try {
-            executeRemoteOperation {
-                GetTusUploadOffsetRemoteOperation(resolvedTusUrl).execute(client)
-            }
-        } catch (e: java.io.IOException) {
-            Timber.w(e, "TUS: failed to fetch current offset")
-            throw e
-        } catch (e: Throwable) {
-            Timber.w(e, "TUS: failed to fetch current offset")
-            0L
+    private fun fetchCurrentOffset(client: OpenCloudClient, tusUrl: String, uploadId: Long): Long {
+        ensureNotCancelled()
+        val result = GetTusUploadOffsetRemoteOperation(tusUrl).execute(client)
+        ensureNotCancelled()
+        return try {
+            executeRemoteOperation { result }
+        } catch (e: FileNotFoundException) {
+            // Only a missing session warrants restarting the upload. A failed HEAD has no known offset.
+            clearTusState(uploadId)
+            throw java.io.IOException("TUS: upload session lost (404), forcing restart", e)
         }
-    }.coerceAtLeast(0L)
+    }
 
-    private fun verifyUploadCompletion(offset: Long, fileSize: Long, uploadId: Long) {
+    private fun verifyUploadCompletion(offset: Long, fileSize: Long) {
         if (offset != fileSize) {
             Timber.e("TUS: upload loop exited but offset=%d != fileSize=%d", offset, fileSize)
             throw java.io.IOException("TUS: upload incomplete - offset $offset does not match file size $fileSize")
         }
-        clearTusState(uploadId)
     }
 
     private fun finalizeEtag(
@@ -214,7 +226,8 @@ class TusUploadHelper(
         fileSize: Long
     ): String? {
         var resultEtag = finalEtag
-        if (resultEtag.isNullOrBlank()) {
+        // The worker resolves a missing ETag later if it can, so a stopped worker skips the extra request.
+        if (resultEtag.isNullOrBlank() && !isCancelled()) {
             Timber.d("TUS: no etag from PATCH, attempting PROPFIND for %s (spaceWebDavUrl=%s)", remotePath, spaceWebDavUrl)
             try {
                 val readOp = eu.opencloud.android.lib.resources.files.ReadRemoteFileOperation(
@@ -228,7 +241,9 @@ class TusUploadHelper(
                 } else {
                     Timber.w("TUS PROPFIND failed. code=%s, httpCode=%d", readResult.code, readResult.httpCode)
                 }
-            } catch (e: Throwable) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 Timber.e(e, "TUS: exception during PROPFIND for ETag")
             }
         }
@@ -255,15 +270,11 @@ class TusUploadHelper(
         val httpOverride = tusSupport?.httpMethodOverride
         var consecutiveFailures = 0
 
-        while (offset < fileSize && !cancelled) {
+        while (offset < fileSize) {
+            ensureNotCancelled()
             val remaining = fileSize - offset
             val chunkSize = min(DEFAULT_CHUNK_SIZE, min(remaining, serverMaxChunk ?: Long.MAX_VALUE))
             Timber.d("TUS: uploading chunk=%d at offset=%d remaining=%d", chunkSize, offset, remaining)
-
-            if (cancelled) {
-                Timber.i("TUS: upload cancelled by user at offset %d", offset)
-                throw java.io.InterruptedIOException("TUS upload cancelled by user")
-            }
 
             val patchOperation = PatchTusUploadChunkRemoteOperation(
                 localPath = localPath,
@@ -276,10 +287,16 @@ class TusUploadHelper(
                 progressListener?.let { addDataTransferProgressListener(it) }
             }
             activePatchOperation = patchOperation
-
-            val patchResult = patchOperation.execute(client)
+            val patchResult = try {
+                ensureNotCancelled()
+                patchOperation.execute(client)
+            } finally {
+                activePatchOperation = null
+            }
+            // The transport can report an aborted PATCH as a normal error result. A PATCH the server
+            // acknowledged is kept even if a stop arrived meanwhile: the next check ends the loop.
+            if (!patchResult.isSuccess) ensureNotCancelled()
             lastEtag = patchOperation.etag.takeIf { it.isNotBlank() }
-            activePatchOperation = null
             if (checksumAlgorithm != null && isChecksumFailure(patchResult.httpCode)) {
                 clearTusState(uploadId)
                 throw java.io.IOException(
@@ -287,6 +304,7 @@ class TusUploadHelper(
                 )
             }
             if (!patchResult.isSuccess || patchResult.data == null || patchResult.data!! < offset) {
+                throwIfPermanentFailure(patchResult)
                 consecutiveFailures++
                 Timber.w(
                     "TUS: PATCH failed at offset %d (retry %d/%d)",
@@ -332,18 +350,17 @@ class TusUploadHelper(
                 // patchResult.exception carries the real cause — chain it so the final
                 // failure doesn't blame the network for a local problem.
                 if (consecutiveFailures >= MAX_RETRIES) {
-                    throw java.io.IOException(
-                        "TUS: giving up after $MAX_RETRIES retries at offset $offset",
-                        patchResult.exception ?: IllegalStateException("TUS: max retries exceeded")
-                    )
+                    throw givingUpError(patchResult, offset)
                 }
 
                 // Exponential backoff before retry
+                ensureNotCancelled()
                 val delayMs = min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS shl (consecutiveFailures - 1))
                 try {
                     Thread.sleep(delayMs)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
+                    ensureNotCancelled()
                     throw java.io.IOException(
                         "TUS: interrupted while retrying at offset $offset",
                         InterruptedException("TUS retry interrupted")
@@ -368,6 +385,31 @@ class TusUploadHelper(
             consecutiveFailures = 0
         }
         return Pair(offset, lastEtag)
+    }
+
+    private fun throwIfPermanentFailure(result: RemoteOperationResult<Long>) {
+        // A lost response or offset conflict can be reconciled by HEAD. Authorization and quota failures cannot.
+        try {
+            executeRemoteOperation { result }
+        } catch (e: Exception) {
+            if (e.uploadFailureAction() == UploadFailureAction.FAIL) throw e
+        }
+    }
+
+    /**
+     * A transport failure stays an IOException, which the worker retries later. An answer from the server
+     * (413, 5xx, ...) is thrown as the domain exception for it, so the worker can fall back to a plain PUT,
+     * retry it if it is transient, or fail it. Wrapping it in an IOException would retry it forever.
+     */
+    private fun givingUpError(result: RemoteOperationResult<Long>, offset: Long): Exception {
+        val message = "TUS: giving up after $MAX_RETRIES retries at offset $offset"
+        result.exception?.let { return java.io.IOException(message, it) }
+        return try {
+            executeRemoteOperation { result }
+            java.io.IOException(message, IllegalStateException("TUS: max retries exceeded"))
+        } catch (e: Exception) {
+            e
+        }
     }
 
     private fun isChecksumFailure(httpCode: Int): Boolean =
@@ -397,40 +439,24 @@ class TusUploadHelper(
         totalSize: Long,
         progressCallback: ((Long, Long) -> Unit)?,
         uploadId: Long,
-    ): Long? = try {
-            val newOffset = executeRemoteOperation {
-                GetTusUploadOffsetRemoteOperation(tusUrl).execute(client)
-            }
-            if (newOffset >= 0 && newOffset <= totalSize) {
-                if (newOffset > currentOffset) {
-                    // Server has advanced beyond our position
-                    progressCallback?.invoke(newOffset, totalSize)
-                    Timber.d("TUS: recovered offset %d (was %d)", newOffset, currentOffset)
-                } else if (newOffset == currentOffset) {
-                    // Server is at same position, return it to confirm
-                    Timber.d("TUS: server confirmed current offset %d", currentOffset)
-                } else {
-                    // Server is behind our position - can happen if server lost data (crash)
-                    Timber.w("TUS: server offset %d is behind current %d", newOffset, currentOffset)
-                }
-                newOffset
-            } else {
-                Timber.w("TUS: invalid recovered offset %d (total=%d)", newOffset, totalSize)
-                null
-            }
-        } catch (e: java.io.IOException) {
+    ): Long? {
+        val newOffset = try {
+            fetchCurrentOffset(client, tusUrl, uploadId)
+        } catch (e: Exception) {
+            if (e.uploadFailureAction() != UploadFailureAction.FALLBACK) throw e
             Timber.w(e, "TUS: recover offset failed")
-            throw e
-        } catch (e: FileNotFoundException) {
-            Timber.w(e, "TUS: upload not found on server (404), clearing state to restart")
-            clearTusState(uploadId)
-            throw java.io.IOException("TUS: upload session lost (404), forcing restart", e)
-        } catch (recoverError: Throwable) {
-            Timber.w(recoverError, "TUS: recover offset failed")
-            null
+            return null
         }
+        if (newOffset !in 0L..totalSize) {
+            Timber.w("TUS: invalid recovered offset %d (total=%d)", newOffset, totalSize)
+            return null
+        }
+        if (newOffset > currentOffset) progressCallback?.invoke(newOffset, totalSize)
+        return newOffset
+    }
 
-    private fun clearTusState(uploadId: Long) {
+    private fun clearTusState(uploadId: Long, checkCancelled: Boolean = true) {
+        if (checkCancelled) ensureNotCancelled()
         transferRepository.updateTusState(
             id = uploadId,
             tusUploadUrl = null,
@@ -449,6 +475,24 @@ class TusUploadHelper(
         private const val MAX_RETRIES = 5
         private const val BASE_RETRY_DELAY_MS = 250L
         private const val MAX_RETRY_DELAY_MS = 2_000L
+        private const val METADATA_FILENAME_PREFIX = "filename="
+        private const val METADATA_MIMETYPE_SEPARATOR = ";mimetype="
+
+        /**
+         * The path a stored TUS session uploads to. The session was created for whichever name was free at
+         * that moment, which can differ from the name the worker is asked for again on a retry (the file may
+         * even exist by now because of this very upload), so the stored metadata decides. Null if the
+         * metadata does not say.
+         */
+        fun remotePathOfSession(requestedPath: String, tusUploadMetadata: String?): String? {
+            val metadata = tusUploadMetadata ?: return null
+            if (!metadata.startsWith(METADATA_FILENAME_PREFIX)) return null
+            val nameEnd = metadata.indexOf(METADATA_MIMETYPE_SEPARATOR)
+            if (nameEnd < METADATA_FILENAME_PREFIX.length) return null
+            val name = metadata.substring(METADATA_FILENAME_PREFIX.length, nameEnd)
+            if (name.isBlank() || '/' in name) return null
+            return requestedPath.substringBeforeLast('/', "") + "/" + name
+        }
 
         fun shouldAttemptTusUpload(
             fileSize: Long,
