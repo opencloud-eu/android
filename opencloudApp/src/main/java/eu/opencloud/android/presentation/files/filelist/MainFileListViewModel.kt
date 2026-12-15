@@ -345,11 +345,11 @@ class MainFileListViewModel(
 
     /**
      * Persists the selection before the external folder picker is launched. If the view disappears
-     * while the database write is running, the result cannot be handed to the picker anymore, so
+     * while the job is being written, the result cannot be handed to the picker anymore, so
      * the newly created job is removed before cancellation is propagated.
      */
-    suspend fun prepareExportToDevice(fileIds: List<Long>, accountName: String): Long? {
-        var preparedJobId: Long? = null
+    suspend fun prepareExportToDevice(fileIds: List<Long>, accountName: String): String? {
+        var preparedJobId: String? = null
         return try {
             withContext(coroutinesDispatcherProvider.io) {
                 try {
@@ -378,7 +378,7 @@ class MainFileListViewModel(
 
     // Not dispatched, unlike its neighbours: the claim has to be in place before the picker
     // result arrives, and it only writes to memory.
-    fun retainPendingExport(exportJobId: Long) {
+    fun retainPendingExport(exportJobId: String) {
         exportFilesToDeviceUseCase.retainPendingExport(exportJobId)
     }
 
@@ -386,7 +386,7 @@ class MainFileListViewModel(
      * Attaches the selected folder and enqueues the prepared export. This outlives
      * the ViewModel: the picker can return while its Activity is already finishing.
      */
-    fun exportFilesToDevice(exportJobId: Long, targetFolderTreeUri: String) {
+    fun exportFilesToDevice(exportJobId: String, targetFolderTreeUri: String) {
         CoroutineScope(coroutinesDispatcherProvider.io).launch {
             exportFilesToDeviceUseCase(
                 ExportFilesToDeviceUseCase.Params(
@@ -397,7 +397,7 @@ class MainFileListViewModel(
         }
     }
 
-    fun discardPendingExport(exportJobId: Long) {
+    fun discardPendingExport(exportJobId: String) {
         CoroutineScope(coroutinesDispatcherProvider.io).launch {
             exportFilesToDeviceUseCase.discardPendingExport(exportJobId)
         }

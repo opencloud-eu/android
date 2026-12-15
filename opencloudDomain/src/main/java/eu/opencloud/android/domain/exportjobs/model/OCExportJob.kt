@@ -20,22 +20,17 @@ package eu.opencloud.android.domain.exportjobs.model
 /**
  * A pending "save to device folder" job. The selection is stored here instead of being passed
  * to the worker, because WorkManager limits the serialized input data to 10 KiB and the
- * selection has no upper bound. Only the generated [id] travels through WorkManager.
+ * selection has no upper bound. Only [id] travels through WorkManager.
  *
- * The job also carries the progress of the export, because a worker can be stopped and run again
- * at any time: [attemptCount] is how often it was started, so an export that cannot finish gives
- * up instead of being restarted forever, and [processedCount] is how many of the selected items
- * are done. [completedItemKeys] checkpoints descendants of the selected item currently being
- * traversed, so a new run does not restart a large folder from its first child. [failedCount]
- * carries the items that could not be exported over those runs.
+ * [exportRootUri] is the document the export created in the picked folder, so that a run that
+ * was stopped goes on writing into it. [attemptCount] is how often the export was started, so
+ * that one that can never finish is given up instead of being restarted forever.
  */
 data class OCExportJob(
+    val id: String,
     val accountName: String,
-    val targetFolderTreeUri: String,
     val fileIds: List<Long>,
+    val targetFolderTreeUri: String = "",
+    val exportRootUri: String = "",
     val attemptCount: Int = 0,
-    val processedCount: Int = 0,
-    val failedCount: Int = 0,
-    val completedItemKeys: Set<String> = emptySet(),
-    var id: Long? = null,
 )

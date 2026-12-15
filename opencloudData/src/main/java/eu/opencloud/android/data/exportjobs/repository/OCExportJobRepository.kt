@@ -25,16 +25,17 @@ class OCExportJobRepository(
     private val localExportJobDataSource: LocalExportJobDataSource
 ) : ExportJobRepository {
 
-    override fun saveExportJob(exportJob: OCExportJob): Long =
+    override fun saveExportJob(exportJob: OCExportJob) {
         localExportJobDataSource.saveExportJob(exportJob = exportJob)
+    }
 
-    override fun getExportJobById(id: Long): OCExportJob? =
+    override fun getExportJobById(id: String): OCExportJob? =
         localExportJobDataSource.getExportJobById(id = id)
 
-    override fun getExportJobIdsForAccount(accountName: String): List<Long> =
+    override fun getExportJobIdsForAccount(accountName: String): List<String> =
         localExportJobDataSource.getExportJobIdsForAccount(accountName = accountName)
 
-    override fun deleteExportJobById(id: Long) {
+    override fun deleteExportJobById(id: String) {
         localExportJobDataSource.deleteExportJobById(id = id)
     }
 

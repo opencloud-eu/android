@@ -27,6 +27,7 @@ import eu.opencloud.android.domain.exportjobs.ExportJobRepository
 import eu.opencloud.android.domain.exportjobs.model.OCExportJob
 import eu.opencloud.android.workers.ExportFilesToDeviceWorker
 import timber.log.Timber
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -47,23 +48,26 @@ class ExportFilesToDeviceUseCase(
     /**
      * Persists an unbounded selection before the external folder picker is launched.
      */
-    fun prepareExport(accountName: String, fileIds: List<Long>): Long? = synchronized(ENQUEUE_LOCK) {
+    fun prepareExport(accountName: String, fileIds: List<Long>): String? = synchronized(ENQUEUE_LOCK) {
         if (fileIds.isEmpty()) return@synchronized null
 
         deleteAbandonedExportJobs(accountName)
+        val exportJobId = UUID.randomUUID().toString()
+        LIVE_JOB_IDS.add(exportJobId)
         exportJobRepository.saveExportJob(
             OCExportJob(
+                id = exportJobId,
                 accountName = accountName,
-                targetFolderTreeUri = "",
                 fileIds = fileIds,
             )
-        ).also { LIVE_JOB_IDS.add(it) }
+        )
+        exportJobId
     }
 
     /**
      * Claims a selection again whose picker was opened before this process was started.
      */
-    fun retainPendingExport(exportJobId: Long) {
+    fun retainPendingExport(exportJobId: String) {
         LIVE_JOB_IDS.add(exportJobId)
     }
 
@@ -76,7 +80,7 @@ class ExportFilesToDeviceUseCase(
      * Removes a selection whose picker was cancelled. A job that already has a target URI belongs
      * to WorkManager and is left alone.
      */
-    fun discardPendingExport(exportJobId: Long) {
+    fun discardPendingExport(exportJobId: String) {
         synchronized(ENQUEUE_LOCK) {
             exportJobRepository.getExportJobById(exportJobId)
                 ?.takeIf { it.targetFolderTreeUri.isBlank() }
@@ -102,10 +106,7 @@ class ExportFilesToDeviceUseCase(
 
         deleteAbandonedExportJobs(preparedJob.accountName)
 
-        exportJobRepository.saveExportJob(
-            preparedJob.copy(targetFolderTreeUri = params.targetFolderTreeUri)
-                .apply { id = preparedJob.id }
-        )
+        exportJobRepository.saveExportJob(preparedJob.copy(targetFolderTreeUri = params.targetFolderTreeUri))
         val exportJobId = params.exportJobId
 
         val inputData = workDataOf(
@@ -123,9 +124,8 @@ class ExportFilesToDeviceUseCase(
         // The unique name is the job, exactly as the upload use cases key theirs by transfer id.
         // Exports must not be chained: a work whose predecessor failed is never run by
         // WorkManager, so one item that could not be exported would silently swallow the whole
-        // next export. Exports running next to each other cannot lose anything, the worker never
-        // removes a document before its replacement is complete and stages every write under a
-        // name of its own.
+        // next export. Exports running next to each other cannot lose anything, each one only
+        // writes into a folder or document it created itself.
         val uniqueWorkName = EXPORT_WORK_NAME_PREFIX + exportJobId
         workManager.enqueueUniqueWork(uniqueWorkName, ExistingWorkPolicy.KEEP, exportWork)
         // In WorkManager 2.8.1 enqueueUniqueWork and getWorkInfosByTag go to the same serial task
@@ -150,7 +150,7 @@ class ExportFilesToDeviceUseCase(
         val pendingJobIds = runCatching {
             workManager.getWorkInfosByTag(accountName).get()
                 .filterNot { it.state.isFinished }
-                .flatMap { workInfo -> workInfo.tags.mapNotNull { it.removePrefixOrNull(EXPORT_JOB_TAG_PREFIX)?.toLongOrNull() } }
+                .flatMap { workInfo -> workInfo.tags.mapNotNull { it.removePrefixOrNull(EXPORT_JOB_TAG_PREFIX) } }
                 .toSet()
         }.getOrElse {
             // Without the state of the work nothing may be removed, a job of a running export
@@ -169,7 +169,7 @@ class ExportFilesToDeviceUseCase(
         if (startsWith(prefix)) substring(prefix.length) else null
 
     data class Params(
-        val exportJobId: Long,
+        val exportJobId: String,
         val targetFolderTreeUri: String,
     )
 
@@ -178,8 +178,8 @@ class ExportFilesToDeviceUseCase(
         private const val EXPORT_WORK_NAME_PREFIX = "export_to_device_"
         private val ENQUEUE_LOCK = Any()
 
-        // The use case is injected per use, so this has to be static. Row ids are AUTOINCREMENT,
+        // The use case is injected per use, so this has to be static. Job ids are never used twice,
         // so a leftover entry can only ever protect a job that is gone anyway.
-        private val LIVE_JOB_IDS: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+        private val LIVE_JOB_IDS: MutableSet<String> = ConcurrentHashMap.newKeySet()
     }
 }

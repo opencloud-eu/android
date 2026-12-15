@@ -22,7 +22,6 @@ import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -58,6 +57,9 @@ import org.koin.core.component.inject
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -66,15 +68,16 @@ import java.util.UUID
  * Files that are not already available locally, or whose local copy is outdated, are downloaded
  * first and then copied into the target tree. Addresses opencloud-eu/android#180.
  *
- * Exporting only adds: a document that is already in the target folder is never replaced, and the
- * local copy of a file is never overwritten when it holds changes that are not uploaded yet.
+ * The export only ever writes into documents it created itself, so nothing the user already has
+ * in the picked folder is replaced or mixed with it: a single selected file or folder is created
+ * there under a free name, several selected items go into a new export folder. Which document that
+ * is gets stored in the export job, so that a run the system stopped goes on in it, and
+ * [ExportTreeWriter] tells from the documents themselves how far the earlier run got.
  *
  * The selection is not passed through the WorkManager input data (it is unbounded and WorkManager
- * only accepts 10 KiB), but persisted as an export job; only the job id is passed here. The job
- * also carries how far the export got, including completed descendants of a selected folder, so
- * that a run the system stopped goes on where it left off instead of exporting everything again.
- * It also carries how often it was started, so that an export that cannot finish is given up and
- * reported instead of being restarted forever.
+ * only accepts 10 KiB), but stored as an export job; only the job id is passed here. The job also
+ * counts how often it was started, so that an export that cannot finish is given up and reported
+ * instead of being restarted forever.
  */
 class ExportFilesToDeviceWorker(
     private val appContext: Context,
@@ -91,18 +94,22 @@ class ExportFilesToDeviceWorker(
     private lateinit var activeExportJob: OCExportJob
     private val listedFolders = mutableMapOf<RemoteFolderKey, List<OCFile>>()
     private val temporaryDownloadRoots = mutableSetOf<File>()
-    private val completedItemKeys = mutableSetOf<String>()
     private val downloadSessionToken = UUID.randomUUID().toString()
-    private var activeAttemptCount = 0
-    private var activeProcessedCount = 0
-    private var exportedCount = 0
     private var failedCount = 0
     private var abandonJob = false
     private var retryJob = false
 
+    private val serverSource = object : ExportSource {
+        override fun listFolder(folder: OCFile): List<OCFile> = listFolderContentFromServer(folder)
+
+        override fun content(file: OCFile): ExportContent {
+            val content = obtainCurrentContent(file)
+            return ExportContent(File(content.path), isTemporary = content.fileToDiscard != null)
+        }
+    }
+
     override suspend fun doWork(): Result {
-        val exportJobId = workerParameters.inputData.getLong(KEY_PARAM_EXPORT_JOB_ID, -1)
-        if (exportJobId < 0) return Result.failure()
+        val exportJobId = workerParameters.inputData.getString(KEY_PARAM_EXPORT_JOB_ID) ?: return Result.failure()
 
         return try {
             val exportJob = exportJobRepository.getExportJobById(exportJobId) ?: run {
@@ -134,7 +141,6 @@ class ExportFilesToDeviceWorker(
     private fun runExportJob(exportJob: OCExportJob): Result {
         account = AccountUtils.getOpenCloudAccountByName(appContext, exportJob.accountName) ?: return Result.failure()
         if (exportJob.fileIds.isEmpty() || exportJob.targetFolderTreeUri.isBlank()) return Result.failure()
-        val targetTree = DocumentFile.fromTreeUri(appContext, Uri.parse(exportJob.targetFolderTreeUri)) ?: return Result.failure()
 
         // An export that is stopped keeps its job so that it can go on, which would let an export
         // that can never finish run again forever without the user ever being told. The attempts
@@ -147,26 +153,27 @@ class ExportFilesToDeviceWorker(
             notifyResult(failed = true)
             return Result.failure()
         }
-
-        activeExportJob = exportJob
-        activeAttemptCount = attemptCount
-        activeProcessedCount = exportJob.processedCount.coerceIn(0, exportJob.fileIds.size)
-        failedCount = exportJob.failedCount
-        completedItemKeys.clear()
-        completedItemKeys += exportJob.completedItemKeys
-        saveProgress()
+        activeExportJob = exportJob.copy(attemptCount = attemptCount)
+        saveActiveExportJob()
 
         return try {
-            while (activeProcessedCount < exportJob.fileIds.size) {
-                if (isStopped) break
-                exportSelectedItem(exportJob.fileIds[activeProcessedCount], targetTree)
-                // An item that was interrupted halfway is not marked as done: the next run exports
-                // only its descendants that have not reached a checkpoint yet.
-                if (isStopped) break
-                activeProcessedCount++
-                completedItemKeys.clear()
-                saveProgress()
+            val destination = DocumentTreeExportDestination(appContext.contentResolver, Uri.parse(exportJob.targetFolderTreeUri))
+            val writer = ExportTreeWriter(destination, serverSource) { isStopped }
+            val selection = exportJob.fileIds.mapNotNull(::selectedItem)
+            if (exportJob.fileIds.size == 1) {
+                selection.firstOrNull()?.let { item ->
+                    writer.exportSelection(item, destination.root, exportJob.exportRootUri.ifBlank { null }, ::rememberExportRoot)
+                }
+            } else if (selection.isNotEmpty()) {
+                val exportFolder = exportFolder(destination)
+                if (exportFolder == null) {
+                    Timber.e("Could not create the export folder in the target folder")
+                    failedCount += selection.size
+                } else {
+                    writer.exportInto(exportFolder, selection)
+                }
             }
+            failedCount += writer.failedCount
 
             if (isStopped) {
                 // The remaining items were skipped, so this run must not be reported as a success.
@@ -174,7 +181,7 @@ class ExportFilesToDeviceWorker(
                 return Result.retry()
             }
 
-            Timber.i("Export to a device folder finished, $exportedCount item(s) exported in this run, $failedCount failed in total")
+            Timber.i("Export to a device folder finished, ${writer.exportedCount} file(s) written, $failedCount failed")
             notifyResult(failed = failedCount > 0)
             // Anything that could not be exported leaves the target folder incomplete, so it is
             // reported as a failure instead of a silent partial success. Exports are not chained,
@@ -195,35 +202,45 @@ class ExportFilesToDeviceWorker(
     }
 
     /**
-     * Writes how far the export got, so that a run that is stopped and started again does not
-     * export everything from the beginning.
+     * Returns the export folder of a selection of several items, the one an earlier run created
+     * when there is one. A new one is named after the time it was created.
      */
-    private fun saveProgress() {
-        // A stopped worker must not write the job again: it may have been removed in the meantime,
-        // for instance because the account was removed, and inserting it again would leave it
-        // behind forever.
-        if (isStopped) return
-        exportJobRepository.saveExportJob(
-            activeExportJob.copy(
-                attemptCount = activeAttemptCount,
-                processedCount = activeProcessedCount,
-                failedCount = failedCount,
-                completedItemKeys = completedItemKeys.toSet(),
-            ).apply { id = activeExportJob.id }
+    private fun exportFolder(destination: DocumentTreeExportDestination): String? {
+        activeExportJob.exportRootUri.takeIf { it.isNotBlank() }
+            ?.let(destination::entry)
+            ?.takeIf { it.isDirectory }
+            ?.let { return it.document }
+
+        val timestamp = SimpleDateFormat(EXPORT_FOLDER_TIMESTAMP_PATTERN, Locale.ROOT).format(Date())
+        val name = ExportDocumentNames.available(
+            appContext.getString(R.string.export_folder_name, timestamp),
+            destination.children(destination.root).mapTo(HashSet()) { it.name },
         )
+        return destination.createDirectory(destination.root, name)?.also(::rememberExportRoot)
     }
 
-    private fun exportSelectedItem(fileId: Long, targetTree: DocumentFile) {
+    private fun rememberExportRoot(document: String) {
+        activeExportJob = activeExportJob.copy(exportRootUri = document)
+        saveActiveExportJob()
+    }
+
+    private fun saveActiveExportJob() {
+        // A job that is gone was removed together with its account, writing it again would leave
+        // it behind forever.
+        if (exportJobRepository.getExportJobById(activeExportJob.id) == null) return
+        exportJobRepository.saveExportJob(activeExportJob)
+    }
+
+    private fun selectedItem(fileId: Long): OCFile? {
         val storedFile = getFileByIdUseCase(GetFileByIdUseCase.Params(fileId)).getDataOrNull()
         if (storedFile == null) {
             Timber.e("File with id $fileId is not in the database anymore, it cannot be exported")
             failedCount++
-            return
+            return null
         }
 
         // Selected folders are listed directly from the server when they are traversed.
-        val ocFile = if (storedFile.isFolder) storedFile else currentRemoteFile(storedFile) ?: return
-        exportFileOrFolder(ocFile, targetTree)
+        return if (storedFile.isFolder) storedFile else currentRemoteFile(storedFile)
     }
 
     /**
@@ -310,55 +327,8 @@ class ExportFilesToDeviceWorker(
         temporaryDownloadRoots.clear()
     }
 
-    private fun exportFileOrFolder(ocFile: OCFile, parent: DocumentFile) {
-        val itemKey = ocFile.checkpointKey()
-        if (isStopped || itemKey in completedItemKeys) return
-        if (ocFile.isFolder) {
-            exportFolder(ocFile, parent)
-        } else {
-            exportSingleFile(ocFile, parent)
-        }
-        if (!isStopped && completedItemKeys.add(itemKey)) saveProgress()
-    }
-
-    private fun exportFolder(ocFolder: OCFile, parent: DocumentFile) {
-        // The content is listed before the destination directory is created: a folder that could
-        // not be listed must not leave an empty directory behind that cannot be told apart from a
-        // legitimately empty one.
-        val children = try {
-            listFolderContentFromServer(ocFolder)
-        } catch (retryable: RetryableExportException) {
-            if (isStopped) {
-                // The export was interrupted, not the listing. Counting it as failed would carry
-                // that over into the run that exports this folder again.
-                Timber.w("Listing ${ocFolder.remotePath} was interrupted, the folder is exported again")
-                return
-            }
-            throw retryable
-        } catch (throwable: Throwable) {
-            if (isStopped) {
-                Timber.w("Listing ${ocFolder.remotePath} was interrupted, the folder is exported again")
-                return
-            }
-            // Do not export a folder as if it were empty when its content could not be listed.
-            Timber.e(throwable, "Could not list the content of ${ocFolder.remotePath}")
-            failedCount++
-            return
-        }
-
-        // A folder of the same name is merged into, which replaces nothing because files are never
-        // replaced. It also lets a stopped export go on in the folder it already started.
-        val existing = parent.findFile(ocFolder.fileName)?.takeIf { it.isDirectory }
-        val directory = existing ?: parent.createDirectory(availableName(parent, ocFolder.fileName)) ?: run {
-            Timber.e("Could not create the folder ${ocFolder.fileName} in the target folder")
-            failedCount++
-            return
-        }
-        children.forEach { exportFileOrFolder(it, directory) }
-    }
-
     /**
-     * Returns the current content of [ocFolder] as known by the server.
+     * Returns the current content of [folder] as known by the server.
      *
      * The database is not authoritative here: a folder that was never opened has no children
      * stored, and the descendants of a folder may have changed since the last refresh, so an
@@ -368,78 +338,9 @@ class ExportFilesToDeviceWorker(
      * reconciling Room or deleting anything from local storage. Lookup failures are thrown so that
      * the folder is reported as failed instead of exported as an empty one.
      */
-    private fun listFolderContentFromServer(ocFolder: OCFile): List<OCFile> =
-        listRemoteFolder(ocFolder.remotePath, ocFolder.spaceId).map(::localStateFor)
+    private fun listFolderContentFromServer(folder: OCFile): List<OCFile> =
+        listRemoteFolder(folder.remotePath, folder.spaceId).map(::localStateFor)
 
-    private fun exportSingleFile(ocFile: OCFile, parent: DocumentFile) {
-        var downloadToDiscard: File? = null
-        try {
-            val content = obtainCurrentContent(ocFile)
-            downloadToDiscard = content.fileToDiscard
-            val mimeType = ocFile.mimeType.ifBlank { MIME_OCTET_STREAM }
-            // A document of the same name is kept and the export is saved next to it, the way
-            // Android's own file providers do. The names in use are read after the download, which
-            // may have taken a while.
-            writeIntoNewDocument(parent, mimeType, availableName(parent, ocFile.fileName), content.path)
-            exportedCount++
-        } catch (retryable: RetryableExportException) {
-            if (isStopped) {
-                // Everything this run left half done is exported again, so it must not be counted
-                // as a file that could not be exported.
-                Timber.w("Export of ${ocFile.remotePath} was interrupted, it is exported again")
-            } else {
-                throw retryable
-            }
-        } catch (throwable: Throwable) {
-            if (isStopped) {
-                Timber.w("Export of ${ocFile.remotePath} was interrupted, it is exported again")
-            } else {
-                Timber.e(throwable, "Export failed for ${ocFile.remotePath}")
-                failedCount++
-            }
-        } finally {
-            downloadToDiscard?.delete()
-        }
-    }
-
-    /**
-     * Writes the exported content into a document that does not exist yet. Nothing can be lost
-     * here, so the final name is used right away; an incomplete document is removed again.
-     */
-    private fun writeIntoNewDocument(parent: DocumentFile, mimeType: String, fileName: String, sourcePath: String) {
-        val target = parent.createFile(mimeType, fileName)
-            ?: throw IOException("Could not create $fileName in the target folder")
-        try {
-            copyInto(target, sourcePath)
-        } catch (throwable: Throwable) {
-            target.delete()
-            throw throwable
-        }
-    }
-
-    private fun availableName(parent: DocumentFile, fileName: String): String =
-        ExportDocumentNames.available(fileName, parent.listFiles().mapNotNullTo(mutableSetOf()) { it.name })
-
-    /**
-     * Copies the content into a document of the target folder. The copy is given up as soon as the
-     * worker is stopped: WorkManager starts the export again while the stopped run may still be
-     * writing, and two runs writing into the same documents must not overlap any longer than one
-     * block of data.
-     */
-    private fun copyInto(target: DocumentFile, sourcePath: String) {
-        appContext.contentResolver.openOutputStream(target.uri, MODE_WRITE)?.use { output ->
-            File(sourcePath).inputStream().use { input ->
-                val buffer = ByteArray(COPY_BUFFER_SIZE)
-                while (true) {
-                    if (isStopped) throw IOException("The export was stopped while writing ${target.name}")
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    output.write(buffer, 0, read)
-                }
-                output.flush()
-            }
-        } ?: throw IOException("Could not open the target output stream for ${target.name}")
-    }
 
     /**
      * Returns a local path holding the content [ocFile] currently has on the server, downloading
@@ -495,9 +396,6 @@ class ExportFilesToDeviceWorker(
         if (ocFile.etagInConflict != null) return false
         return ocFile.localModificationTimestamp <= (ocFile.lastSyncDateForData ?: 0)
     }
-
-    /** A checkpoint is scoped to the selected subtree that is currently being exported. */
-    private fun OCFile.checkpointKey(): String = spaceId.orEmpty() + CHECKPOINT_KEY_SEPARATOR + remotePath
 
     private fun isRetryableRemoteFailure(throwable: Throwable?): Boolean {
         if (throwable == null) return false
@@ -571,18 +469,13 @@ class ExportFilesToDeviceWorker(
         val spaceId: String?,
     )
 
-    private class RetryableExportException(cause: Throwable) : Exception(cause)
-
     private fun notificationId(salt: Int): Int =
         ((id.hashCode() xor salt) and Int.MAX_VALUE).coerceAtLeast(1)
 
     companion object {
         const val KEY_PARAM_EXPORT_JOB_ID = "KEY_PARAM_EXPORT_JOB_ID"
-        private const val MIME_OCTET_STREAM = "application/octet-stream"
-        private const val MODE_WRITE = "w"
-        private const val COPY_BUFFER_SIZE = 8 * 1024
         private const val MAX_EXPORT_ATTEMPTS = 5
-        private const val CHECKPOINT_KEY_SEPARATOR = "\u0000"
+        private const val EXPORT_FOLDER_TIMESTAMP_PATTERN = "yyyy-MM-dd HH-mm-ss"
         private const val PROGRESS_NOTIFICATION_SALT = 0x20000000
         private const val RESULT_NOTIFICATION_SALT = 0x60000000
     }

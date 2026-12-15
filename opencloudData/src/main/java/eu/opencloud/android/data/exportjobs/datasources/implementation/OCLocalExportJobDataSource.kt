@@ -17,64 +17,107 @@
  */
 package eu.opencloud.android.data.exportjobs.datasources.implementation
 
-import androidx.annotation.VisibleForTesting
 import com.squareup.moshi.JsonAdapter
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
 import eu.opencloud.android.data.exportjobs.datasources.LocalExportJobDataSource
-import eu.opencloud.android.data.exportjobs.db.ExportJobDao
-import eu.opencloud.android.data.exportjobs.db.ExportJobEntity
-import eu.opencloud.android.data.exportjobs.db.ExportJobEntity.Companion.FILE_IDS_SEPARATOR
 import eu.opencloud.android.domain.exportjobs.model.OCExportJob
-import java.lang.reflect.Type
+import timber.log.Timber
+import java.io.File
+import java.io.IOException
 
+/**
+ * Keeps every export job in a JSON file of its own, named after the job id. A job only lives
+ * until its export is done, so it needs no table and no migration.
+ */
 class OCLocalExportJobDataSource(
-    private val exportJobDao: ExportJobDao
+    private val directory: File,
 ) : LocalExportJobDataSource {
 
-    override fun saveExportJob(exportJob: OCExportJob): Long =
-        exportJobDao.insertOrReplace(exportJob.toEntity())
-
-    override fun getExportJobById(id: Long): OCExportJob? =
-        exportJobDao.getExportJobWithId(id)?.toModel()
-
-    override fun getExportJobIdsForAccount(accountName: String): List<Long> =
-        exportJobDao.getExportJobIdsForAccount(accountName)
-
-    override fun deleteExportJobById(id: Long) {
-        exportJobDao.deleteExportJobWithId(id)
+    @Synchronized
+    override fun saveExportJob(exportJob: OCExportJob) {
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IOException("Could not create the export job folder ${directory.absolutePath}")
+        }
+        // Written aside and renamed, so a reader never sees half a job.
+        val partialFile = File(directory, exportJob.id + PARTIAL_SUFFIX)
+        partialFile.writeText(adapter.toJson(ExportJobJson.from(exportJob)))
+        if (!partialFile.renameTo(jobFile(exportJob.id))) {
+            partialFile.delete()
+            throw IOException("Could not store the export job ${exportJob.id}")
+        }
     }
 
+    @Synchronized
+    override fun getExportJobById(id: String): OCExportJob? = read(jobFile(id))
+
+    @Synchronized
+    override fun getExportJobIdsForAccount(accountName: String): List<String> =
+        jobFiles().mapNotNull(::read).filter { it.accountName == accountName }.map { it.id }
+
+    @Synchronized
+    override fun deleteExportJobById(id: String) {
+        jobFile(id).delete()
+    }
+
+    @Synchronized
     override fun deleteExportJobsForAccount(accountName: String) {
-        exportJobDao.deleteExportJobsForAccount(accountName)
+        jobFiles().filter { read(it)?.accountName == accountName }.forEach { it.delete() }
+    }
+
+    private fun jobFile(id: String) = File(directory, id + JOB_SUFFIX)
+
+    private fun jobFiles(): List<File> =
+        directory.listFiles { file -> file.name.endsWith(JOB_SUFFIX) }.orEmpty().toList()
+
+    private fun read(file: File): OCExportJob? {
+        if (!file.isFile) return null
+        return try {
+            adapter.fromJson(file.readText())?.toModel()
+        } catch (exception: IOException) {
+            Timber.w(exception, "The export job file ${file.name} cannot be read")
+            null
+        } catch (exception: JsonDataException) {
+            Timber.w(exception, "The export job file ${file.name} is not a valid job")
+            null
+        }
+    }
+
+    @JsonClass(generateAdapter = true)
+    internal data class ExportJobJson(
+        val id: String,
+        val accountName: String,
+        val fileIds: List<Long>,
+        val targetFolderTreeUri: String,
+        val exportRootUri: String,
+        val attemptCount: Int,
+    ) {
+        fun toModel() = OCExportJob(
+            id = id,
+            accountName = accountName,
+            fileIds = fileIds,
+            targetFolderTreeUri = targetFolderTreeUri,
+            exportRootUri = exportRootUri,
+            attemptCount = attemptCount,
+        )
+
+        companion object {
+            fun from(exportJob: OCExportJob) = ExportJobJson(
+                id = exportJob.id,
+                accountName = exportJob.accountName,
+                fileIds = exportJob.fileIds,
+                targetFolderTreeUri = exportJob.targetFolderTreeUri,
+                exportRootUri = exportJob.exportRootUri,
+                attemptCount = exportJob.attemptCount,
+            )
+        }
     }
 
     companion object {
-        private val completedItemKeysType: Type = Types.newParameterizedType(List::class.java, String::class.java)
-        private val completedItemKeysAdapter: JsonAdapter<List<String>> =
-            Moshi.Builder().build().adapter(completedItemKeysType)
-
-        @VisibleForTesting
-        fun ExportJobEntity.toModel() = OCExportJob(
-            accountName = accountName,
-            targetFolderTreeUri = targetFolderTreeUri,
-            fileIds = fileIds.split(FILE_IDS_SEPARATOR).mapNotNull { it.toLongOrNull() },
-            attemptCount = attemptCount,
-            processedCount = processedCount,
-            failedCount = failedCount,
-            completedItemKeys = completedItemKeysAdapter.fromJson(completedItemKeys).orEmpty().toSet(),
-            id = id,
-        )
-
-        @VisibleForTesting
-        fun OCExportJob.toEntity() = ExportJobEntity(
-            accountName = accountName,
-            targetFolderTreeUri = targetFolderTreeUri,
-            fileIds = fileIds.joinToString(FILE_IDS_SEPARATOR),
-            attemptCount = attemptCount,
-            processedCount = processedCount,
-            failedCount = failedCount,
-            completedItemKeys = completedItemKeysAdapter.toJson(completedItemKeys.toList()),
-        ).apply { this@toEntity.id?.let { this.id = it } }
+        const val EXPORT_JOBS_FOLDER = "export_jobs"
+        private const val JOB_SUFFIX = ".json"
+        private const val PARTIAL_SUFFIX = ".json.tmp"
+        private val adapter: JsonAdapter<ExportJobJson> = Moshi.Builder().build().adapter(ExportJobJson::class.java)
     }
 }

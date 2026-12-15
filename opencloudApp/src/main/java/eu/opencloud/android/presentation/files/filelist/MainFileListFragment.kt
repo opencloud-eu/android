@@ -192,9 +192,9 @@ class MainFileListFragment : Fragment(),
     private var menu: Menu? = null
     private var checkedFiles: List<OCFile> = emptyList()
 
-    // The unbounded selection itself lives in Room before the external picker is opened. Only its
-    // fixed-size job id is kept in Fragment state while the picker outlives this process.
-    private var pendingExportJobId: Long? = null
+    // The unbounded selection itself is stored as an export job before the external picker is
+    // opened. Only its id is kept in Fragment state while the picker outlives this process.
+    private var pendingExportJobId: String? = null
     private var isPreparingExport = false
 
     private val exportToDeviceFolderLauncher =
@@ -358,11 +358,7 @@ class MainFileListFragment : Fragment(),
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let { savedState ->
-            pendingExportJobId = if (savedState.containsKey(KEY_PENDING_EXPORT_JOB_ID)) {
-                savedState.getLong(KEY_PENDING_EXPORT_JOB_ID)
-            } else {
-                null
-            }
+            pendingExportJobId = savedState.getString(KEY_PENDING_EXPORT_JOB_ID)
             // The picker outlives this process, so the restored selection is claimed again before
             // anything else of this account can collect it.
             pendingExportJobId?.let { mainFileListViewModel.retainPendingExport(it) }
@@ -372,7 +368,7 @@ class MainFileListFragment : Fragment(),
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         // The SAF folder picker is another app, this fragment may be recreated while it is shown.
-        pendingExportJobId?.let { outState.putLong(KEY_PENDING_EXPORT_JOB_ID, it) }
+        pendingExportJobId?.let { outState.putString(KEY_PENDING_EXPORT_JOB_ID, it) }
             ?: outState.remove(KEY_PENDING_EXPORT_JOB_ID)
     }
 

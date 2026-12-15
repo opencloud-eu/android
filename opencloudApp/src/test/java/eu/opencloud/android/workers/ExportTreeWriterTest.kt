@@ -1,0 +1,296 @@
+/**
+ * openCloud Android client application
+ *
+ * Copyright (C) 2026 OpenCloud GmbH.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2,
+ * as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package eu.opencloud.android.workers
+
+import eu.opencloud.android.domain.files.model.MIME_DIR
+import eu.opencloud.android.domain.files.model.OCFile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+
+class ExportTreeWriterTest {
+
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private lateinit var destination: FakeDestination
+    private lateinit var source: FakeSource
+    private lateinit var writer: ExportTreeWriter
+
+    @Before
+    fun setUp() {
+        destination = FakeDestination()
+        source = FakeSource(temporaryFolder.newFolder())
+        writer = ExportTreeWriter(destination, source) { false }
+    }
+
+    @Test
+    fun `files and folders are written into the export folder`() {
+        source.addFolder("/Music", source.addFile("/Music/a.mp3", "aaa"), source.addFolder("/Music/Live", source.addFile("/Music/Live/b.mp3", "bb")))
+        val exportFolder = destination.addDirectory(destination.root, "export")
+
+        writer.exportInto(exportFolder, listOf(source.file("/Music"), source.addFile("/notes.txt", "n")))
+
+        assertEquals(
+            setOf("export/Music/a.mp3=aaa", "export/Music/Live/b.mp3=bb", "export/notes.txt=n"),
+            destination.files(),
+        )
+        assertEquals(3, writer.exportedCount)
+        assertEquals(0, writer.failedCount)
+    }
+
+    @Test
+    fun `a file completed by an earlier run is not written again`() {
+        val exportFolder = destination.addDirectory(destination.root, "export")
+        destination.addFile(exportFolder, "a.mp3", "aaa")
+
+        writer.exportInto(exportFolder, listOf(source.addFile("/a.mp3", "aaa")))
+
+        assertTrue(source.downloaded.isEmpty())
+        assertEquals(setOf("export/a.mp3=aaa"), destination.files())
+    }
+
+    @Test
+    fun `a file cut off by an earlier run is written again in its place`() {
+        val exportFolder = destination.addDirectory(destination.root, "export")
+        destination.addFile(exportFolder, "a.mp3", "a")
+
+        writer.exportInto(exportFolder, listOf(source.addFile("/a.mp3", "aaa")))
+
+        assertEquals(setOf("export/a.mp3=aaa"), destination.files())
+    }
+
+    @Test
+    fun `a folder started by an earlier run is completed`() {
+        val exportFolder = destination.addDirectory(destination.root, "export")
+        val music = destination.addDirectory(exportFolder, "Music")
+        destination.addFile(music, "a.mp3", "aaa")
+        source.addFolder("/Music", source.addFile("/Music/a.mp3", "aaa"), source.addFile("/Music/b.mp3", "bb"))
+
+        writer.exportInto(exportFolder, listOf(source.file("/Music")))
+
+        assertEquals(setOf("export/Music/a.mp3=aaa", "export/Music/b.mp3=bb"), destination.files())
+        assertEquals(listOf("/Music/b.mp3"), source.downloaded)
+    }
+
+    @Test
+    fun `every destination folder is listed once`() {
+        val files = (1..50).map { source.addFile("/Music/$it.mp3", "x") }
+        source.addFolder("/Music", *files.toTypedArray())
+        val exportFolder = destination.addDirectory(destination.root, "export")
+
+        writer.exportInto(exportFolder, listOf(source.file("/Music")))
+
+        assertEquals(2, destination.listings)
+    }
+
+    @Test
+    fun `names that differ only in case are numbered`() {
+        val exportFolder = destination.addDirectory(destination.root, "export")
+
+        writer.exportInto(exportFolder, listOf(source.addFile("/a/Report.pdf", "1"), source.addFile("/b/report.pdf", "2")))
+
+        assertEquals(setOf("export/Report.pdf=1", "export/report (1).pdf=2"), destination.files())
+    }
+
+    @Test
+    fun `a folder whose content cannot be listed is not created`() {
+        source.addFolder("/Broken")
+        source.unlistable += "/Broken"
+        val exportFolder = destination.addDirectory(destination.root, "export")
+
+        writer.exportInto(exportFolder, listOf(source.file("/Broken"), source.addFile("/ok.txt", "ok")))
+
+        assertEquals(setOf("export/", "export/ok.txt=ok"), destination.entries())
+        assertEquals(1, writer.failedCount)
+    }
+
+    @Test
+    fun `a write that fails leaves no incomplete document behind`() {
+        val exportFolder = destination.addDirectory(destination.root, "export")
+        destination.failingWrites += "a.mp3"
+
+        writer.exportInto(exportFolder, listOf(source.addFile("/a.mp3", "aaa"), source.addFile("/b.mp3", "bb")))
+
+        assertEquals(setOf("export/b.mp3=bb"), destination.files())
+        assertEquals(1, writer.failedCount)
+    }
+
+    @Test
+    fun `a single selection gets a free name next to the documents already there`() {
+        destination.addFile(destination.root, "report.pdf", "mine")
+        val created = mutableListOf<String>()
+
+        writer.exportSelection(source.addFile("/report.pdf", "theirs"), destination.root, previous = null, onCreated = created::add)
+
+        assertEquals(setOf("report.pdf=mine", "report (1).pdf=theirs"), destination.files())
+        assertEquals(listOf(destination.documentNamed("report (1).pdf")), created)
+    }
+
+    @Test
+    fun `a single selection goes on in the document an earlier run created`() {
+        destination.addFile(destination.root, "report.pdf", "mine")
+        val previous = destination.addFile(destination.root, "report (1).pdf", "the")
+        val created = mutableListOf<String>()
+
+        writer.exportSelection(source.addFile("/report.pdf", "theirs"), destination.root, previous, created::add)
+
+        assertEquals(setOf("report.pdf=mine", "report (1).pdf=theirs"), destination.files())
+        assertTrue(created.isEmpty())
+    }
+
+    @Test
+    fun `a selected folder is created under a free name and filled`() {
+        destination.addDirectory(destination.root, "Music")
+        source.addFolder("/Music", source.addFile("/Music/a.mp3", "aaa"))
+        val created = mutableListOf<String>()
+
+        writer.exportSelection(source.file("/Music"), destination.root, previous = null, onCreated = created::add)
+
+        assertEquals(setOf("Music/", "Music (1)/", "Music (1)/a.mp3=aaa"), destination.entries())
+        assertEquals(listOf(destination.documentNamed("Music (1)")), created)
+    }
+
+    @Test
+    fun `nothing is written once the export is stopped`() {
+        writer = ExportTreeWriter(destination, source) { true }
+        val exportFolder = destination.addDirectory(destination.root, "export")
+
+        writer.exportInto(exportFolder, listOf(source.addFile("/a.mp3", "aaa")))
+
+        assertFalse(destination.files().any { it.startsWith("export/a.mp3") })
+    }
+
+    private class FakeSource(private val downloads: File) : ExportSource {
+        private val files = mutableMapOf<String, OCFile>()
+        private val folderContent = mutableMapOf<String, List<OCFile>>()
+        private val contents = mutableMapOf<String, String>()
+        val unlistable = mutableSetOf<String>()
+        val downloaded = mutableListOf<String>()
+
+        fun file(remotePath: String): OCFile = files.getValue(remotePath)
+
+        fun addFile(remotePath: String, content: String): OCFile =
+            ocFile(remotePath, "audio/mpeg", content.length.toLong()).also {
+                files[remotePath] = it
+                contents[remotePath] = content
+            }
+
+        fun addFolder(remotePath: String, vararg children: OCFile): OCFile =
+            ocFile(remotePath, MIME_DIR, 0).also {
+                files[remotePath] = it
+                folderContent[remotePath] = children.toList()
+            }
+
+        override fun listFolder(folder: OCFile): List<OCFile> {
+            if (folder.remotePath in unlistable) throw IllegalStateException("PROPFIND failed")
+            return folderContent.getValue(folder.remotePath)
+        }
+
+        override fun content(file: OCFile): ExportContent {
+            downloaded += file.remotePath
+            val download = File(downloads, downloaded.size.toString()).apply { writeText(contents.getValue(file.remotePath)) }
+            return ExportContent(download, isTemporary = true)
+        }
+
+        private fun ocFile(remotePath: String, mimeType: String, length: Long) = OCFile(
+            owner = "user@cloud.example",
+            length = length,
+            modificationTimestamp = 0,
+            remotePath = remotePath,
+            mimeType = mimeType,
+        )
+    }
+
+    private class FakeDestination : ExportDestination {
+        private class Node(val name: String, val isDirectory: Boolean, val parent: String?, var content: String = "")
+
+        private val nodes = linkedMapOf<String, Node>()
+        private var nextDocument = 0
+        val failingWrites = mutableSetOf<String>()
+        var listings = 0
+        val root = add(null, "", isDirectory = true)
+
+        fun addDirectory(parent: String, name: String): String = add(parent, name, isDirectory = true)
+
+        fun addFile(parent: String, name: String, content: String): String =
+            add(parent, name, isDirectory = false).also { nodes.getValue(it).content = content }
+
+        fun documentNamed(name: String): String = nodes.entries.single { it.value.name == name }.key
+
+        fun files(): Set<String> = nodes.filterValues { !it.isDirectory }.map { (document, node) -> "${path(document)}=${node.content}" }.toSet()
+
+        fun entries(): Set<String> = nodes.filter { it.key != root }.map { (document, node) ->
+            if (node.isDirectory) "${path(document)}/" else "${path(document)}=${node.content}"
+        }.toSet()
+
+        private fun path(document: String): String {
+            val node = nodes.getValue(document)
+            val parent = node.parent?.takeIf { it != root } ?: return node.name
+            return path(parent) + "/" + node.name
+        }
+
+        private fun add(parent: String?, name: String, isDirectory: Boolean): String {
+            if (parent != null && nodes.values.any { it.parent == parent && it.name.equals(name, ignoreCase = true) }) {
+                throw IllegalStateException("$name is already in the folder")
+            }
+            return "document-${nextDocument++}".also { nodes[it] = Node(name, isDirectory, parent) }
+        }
+
+        private fun entryOf(document: String, node: Node) =
+            ExportDestination.Entry(document, node.name, node.isDirectory, node.content.length.toLong())
+
+        override fun children(directory: String): List<ExportDestination.Entry> {
+            listings++
+            return nodes.filterValues { it.parent == directory }.map { (document, node) -> entryOf(document, node) }
+        }
+
+        override fun entry(document: String): ExportDestination.Entry? = nodes[document]?.let { entryOf(document, it) }
+
+        override fun createDirectory(parent: String, name: String): String = add(parent, name, isDirectory = true)
+
+        override fun createFile(parent: String, mimeType: String, name: String): String = add(parent, name, isDirectory = false)
+
+        override fun openOutput(document: String): OutputStream {
+            val node = nodes.getValue(document)
+            return object : ByteArrayOutputStream() {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (node.name in failingWrites) throw IOException("The disk is full")
+                    super.write(b, off, len)
+                }
+
+                override fun close() {
+                    super.close()
+                    node.content = toString(Charsets.UTF_8.name())
+                }
+            }
+        }
+
+        override fun delete(document: String) {
+            nodes.remove(document)
+        }
+    }
+}

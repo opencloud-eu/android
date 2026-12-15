@@ -26,7 +26,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.After
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -53,21 +54,20 @@ class ExportFilesToDeviceUseCaseTest {
 
     @Test
     fun `prepare export - ok - a selection waiting for the picker is not collected`() {
-        every { exportJobRepository.saveExportJob(any()) } returns FIRST_JOB_ID andThen SECOND_JOB_ID
-        every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns emptyList() andThen listOf(FIRST_JOB_ID)
-
+        every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns emptyList()
         val firstJobId = useCase.prepareExport(ACCOUNT_NAME, FILE_IDS)
+        assertNotNull(firstJobId)
+        every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns listOf(firstJobId!!)
+
         // A second instance, because the use case is injected per use.
         val secondJobId = ExportFilesToDeviceUseCase(workManager, exportJobRepository).prepareExport(ACCOUNT_NAME, FILE_IDS)
 
-        assertEquals(FIRST_JOB_ID, firstJobId)
-        assertEquals(SECOND_JOB_ID, secondJobId)
-        verify(exactly = 0) { exportJobRepository.deleteExportJobById(FIRST_JOB_ID) }
+        assertNotEquals(firstJobId, secondJobId)
+        verify(exactly = 0) { exportJobRepository.deleteExportJobById(firstJobId) }
     }
 
     @Test
     fun `prepare export - ok - a selection left behind by another process is collected`() {
-        every { exportJobRepository.saveExportJob(any()) } returns SECOND_JOB_ID
         every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns listOf(FIRST_JOB_ID)
 
         useCase.prepareExport(ACCOUNT_NAME, FILE_IDS)
@@ -77,7 +77,6 @@ class ExportFilesToDeviceUseCaseTest {
 
     @Test
     fun `retain pending export - ok - a restored selection is not collected`() {
-        every { exportJobRepository.saveExportJob(any()) } returns SECOND_JOB_ID
         every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns listOf(FIRST_JOB_ID)
 
         useCase.retainPendingExport(FIRST_JOB_ID)
@@ -96,8 +95,7 @@ class ExportFilesToDeviceUseCaseTest {
 
     companion object {
         private const val ACCOUNT_NAME = "user@server"
-        private const val FIRST_JOB_ID = 11L
-        private const val SECOND_JOB_ID = 12L
+        private const val FIRST_JOB_ID = "0b5f4c1e-8d0a-4e57-9a43-2f6f3b7f0c11"
         private val FILE_IDS = listOf(1L, 2L, 3L)
     }
 }
