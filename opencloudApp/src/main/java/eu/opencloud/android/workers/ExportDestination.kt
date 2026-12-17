@@ -21,6 +21,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.webkit.MimeTypeMap
 import timber.log.Timber
 import java.io.IOException
 import java.io.OutputStream
@@ -35,7 +36,7 @@ internal interface ExportDestination {
 
     fun createDirectory(parent: String, name: String): String?
 
-    fun createFile(parent: String, mimeType: String, name: String): String?
+    fun createFile(parent: String, name: String): String?
 
     /** Opens [document] for writing from its start, dropping what it held. */
     fun openOutput(document: String): OutputStream?
@@ -79,8 +80,13 @@ internal class DocumentTreeExportDestination(
     override fun createDirectory(parent: String, name: String): String? =
         DocumentsContract.createDocument(contentResolver, Uri.parse(parent), Document.MIME_TYPE_DIR, name)?.toString()
 
-    override fun createFile(parent: String, mimeType: String, name: String): String? =
-        DocumentsContract.createDocument(contentResolver, Uri.parse(parent), mimeType, name)?.toString()
+    // The type is taken from the name: providers append the extension of any other type to it,
+    // and the export would then not find the document by its name when it starts over.
+    override fun createFile(parent: String, name: String): String? {
+        val extension = name.substringAfterLast('.', missingDelimiterValue = "").lowercase()
+        val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: MIME_OCTET_STREAM
+        return DocumentsContract.createDocument(contentResolver, Uri.parse(parent), mimeType, name)?.toString()
+    }
 
     // "wt" and not "w": some providers keep the old end of a longer document with plain "w".
     override fun openOutput(document: String): OutputStream? =
@@ -112,6 +118,7 @@ internal class DocumentTreeExportDestination(
 
     private companion object {
         const val MODE_WRITE_TRUNCATE = "wt"
+        const val MIME_OCTET_STREAM = "application/octet-stream"
         val PROJECTION = arrayOf(
             Document.COLUMN_DOCUMENT_ID,
             Document.COLUMN_DISPLAY_NAME,

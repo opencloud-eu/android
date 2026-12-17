@@ -37,6 +37,18 @@ class OCLocalExportJobDataSource(
 
     @Synchronized
     override fun saveExportJob(exportJob: OCExportJob) {
+        write(exportJob)
+    }
+
+    // Checked and written under the same lock that removing the jobs of an account takes.
+    @Synchronized
+    override fun updateExportJobIfExists(exportJob: OCExportJob): Boolean {
+        if (!jobFile(exportJob.id).isFile) return false
+        write(exportJob)
+        return true
+    }
+
+    private fun write(exportJob: OCExportJob) {
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("Could not create the export job folder ${directory.absolutePath}")
         }

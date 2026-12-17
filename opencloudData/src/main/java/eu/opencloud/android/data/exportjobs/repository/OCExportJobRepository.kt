@@ -29,6 +29,9 @@ class OCExportJobRepository(
         localExportJobDataSource.saveExportJob(exportJob = exportJob)
     }
 
+    override fun updateExportJobIfExists(exportJob: OCExportJob): Boolean =
+        localExportJobDataSource.updateExportJobIfExists(exportJob = exportJob)
+
     override fun getExportJobById(id: String): OCExportJob? =
         localExportJobDataSource.getExportJobById(id = id)
 

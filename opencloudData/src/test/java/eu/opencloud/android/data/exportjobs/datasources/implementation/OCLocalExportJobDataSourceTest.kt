@@ -19,6 +19,7 @@ package eu.opencloud.android.data.exportjobs.datasources.implementation
 
 import eu.opencloud.android.domain.exportjobs.model.OCExportJob
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -64,6 +65,27 @@ class OCLocalExportJobDataSourceTest {
 
         assertEquals(3, dataSource.getExportJobById(job.id)?.attemptCount)
         assertEquals(listOf(job.id), dataSource.getExportJobIdsForAccount(job.accountName))
+    }
+
+    @Test
+    fun `updating a stored job replaces it`() {
+        dataSource.saveExportJob(job)
+
+        val updated = dataSource.updateExportJobIfExists(job.copy(attemptCount = 3))
+
+        assertTrue(updated)
+        assertEquals(3, dataSource.getExportJobById(job.id)?.attemptCount)
+    }
+
+    @Test
+    fun `updating a job that was removed does not bring it back`() {
+        dataSource.saveExportJob(job)
+        dataSource.deleteExportJobsForAccount(job.accountName)
+
+        val updated = dataSource.updateExportJobIfExists(job.copy(attemptCount = 3))
+
+        assertFalse(updated)
+        assertNull(dataSource.getExportJobById(job.id))
     }
 
     @Test

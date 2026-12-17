@@ -26,6 +26,7 @@
 package eu.opencloud.android.presentation.files.filelist
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -425,9 +426,18 @@ class MainFileListFragment : Fragment(),
             }
             if (exportJobId == null) {
                 Timber.e("The export selection could not be persisted")
-            } else {
-                pendingExportJobId = exportJobId
+                showMessageInSnackbar(getString(R.string.export_files_could_not_start))
+                return@launch
+            }
+            pendingExportJobId = exportJobId
+            try {
                 exportToDeviceFolderLauncher.launch(null)
+            } catch (exception: ActivityNotFoundException) {
+                // Some Android TV, Go and managed devices come without a folder picker.
+                Timber.e(exception, "No app can pick a device folder")
+                clearPendingExport()
+                mainFileListViewModel.discardPendingExport(exportJobId)
+                showMessageInSnackbar(getString(R.string.export_files_no_folder_picker))
             }
         }
     }
@@ -572,6 +582,9 @@ class MainFileListFragment : Fragment(),
         // Observe the file list UI state
         observeFileListUiState()
 
+        // Observe an export to a device folder that could not be started
+        observeExportToDeviceFailed()
+
         /* FileOperationsViewModel observables */
         // Observe the refresh folder operation
         observeRefreshFolder()
@@ -660,6 +673,12 @@ class MainFileListFragment : Fragment(),
                 mainFileListViewModel.resetOpenInWebFlow()
                 currentDefaultApplication = null
             }
+        }
+    }
+
+    private fun observeExportToDeviceFailed() {
+        collectLatestLifecycleFlow(mainFileListViewModel.exportToDeviceFailed) {
+            showMessageInSnackbar(getString(R.string.export_files_could_not_start))
         }
     }
 

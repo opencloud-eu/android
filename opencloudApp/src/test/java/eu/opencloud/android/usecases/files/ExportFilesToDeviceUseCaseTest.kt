@@ -18,10 +18,12 @@
 
 package eu.opencloud.android.usecases.files
 
+import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.google.common.util.concurrent.ListenableFuture
 import eu.opencloud.android.domain.exportjobs.ExportJobRepository
+import eu.opencloud.android.domain.exportjobs.model.OCExportJob
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -29,8 +31,10 @@ import org.junit.After
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 class ExportFilesToDeviceUseCaseTest {
 
@@ -86,6 +90,31 @@ class ExportFilesToDeviceUseCaseTest {
     }
 
     @Test
+    fun `export - ko - a job that cannot be stored is removed and reported`() {
+        every { exportJobRepository.getExportJobById(FIRST_JOB_ID) } returns OCExportJob(FIRST_JOB_ID, ACCOUNT_NAME, FILE_IDS)
+        every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns emptyList()
+        every { exportJobRepository.updateExportJobIfExists(any()) } throws IOException("No space left on device")
+
+        val result = useCase(ExportFilesToDeviceUseCase.Params(FIRST_JOB_ID, TREE_URI))
+
+        assertTrue(result.isError)
+        verify(exactly = 1) { exportJobRepository.deleteExportJobById(FIRST_JOB_ID) }
+        verify(exactly = 0) { workManager.enqueueUniqueWork(any<String>(), any(), any<OneTimeWorkRequest>()) }
+    }
+
+    @Test
+    fun `export - ok - a job removed together with its account is not enqueued`() {
+        every { exportJobRepository.getExportJobById(FIRST_JOB_ID) } returns OCExportJob(FIRST_JOB_ID, ACCOUNT_NAME, FILE_IDS)
+        every { exportJobRepository.getExportJobIdsForAccount(ACCOUNT_NAME) } returns emptyList()
+        every { exportJobRepository.updateExportJobIfExists(any()) } returns false
+
+        val result = useCase(ExportFilesToDeviceUseCase.Params(FIRST_JOB_ID, TREE_URI))
+
+        assertTrue(result.isSuccess)
+        verify(exactly = 0) { workManager.enqueueUniqueWork(any<String>(), any(), any<OneTimeWorkRequest>()) }
+    }
+
+    @Test
     fun `prepare export - ko - an empty selection is not persisted`() {
         val jobId = useCase.prepareExport(ACCOUNT_NAME, emptyList())
 
@@ -96,6 +125,7 @@ class ExportFilesToDeviceUseCaseTest {
     companion object {
         private const val ACCOUNT_NAME = "user@server"
         private const val FIRST_JOB_ID = "0b5f4c1e-8d0a-4e57-9a43-2f6f3b7f0c11"
+        private const val TREE_URI = "content://com.android.externalstorage.documents/tree/primary%3ADownload"
         private val FILE_IDS = listOf(1L, 2L, 3L)
     }
 }

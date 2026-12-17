@@ -101,10 +101,46 @@ class ExportTreeWriterTest {
         val files = (1..50).map { source.addFile("/Music/$it.mp3", "x") }
         source.addFolder("/Music", *files.toTypedArray())
         val exportFolder = destination.addDirectory(destination.root, "export")
+        destination.addDirectory(exportFolder, "Music")
 
         writer.exportInto(exportFolder, listOf(source.file("/Music")))
 
         assertEquals(2, destination.listings)
+    }
+
+    @Test
+    fun `a folder the export has just created is not listed`() {
+        source.addFolder("/Music", source.addFile("/Music/a.mp3", "aaa"))
+        val exportFolder = destination.addDirectory(destination.root, "export")
+
+        writer.exportInto(exportFolder, listOf(source.file("/Music")))
+
+        assertEquals(1, destination.listings)
+    }
+
+    @Test
+    fun `an export that starts over finds the documents whose names the device changed`() {
+        val exportFolder = destination.addDirectory(destination.root, "export")
+        val items = listOf(source.addFile("/file:1.txt", "a"), source.addFile("/file_1.txt", "bb"), source.addFile("/what?.txt", "c"))
+        writer.exportInto(exportFolder, items)
+
+        ExportTreeWriter(destination, source) { false }.exportInto(exportFolder, items)
+
+        assertEquals(setOf("export/file_1.txt=a", "export/file_1 (1).txt=bb", "export/what_.txt=c"), destination.files())
+        assertEquals(3, source.downloaded.size)
+    }
+
+    @Test
+    fun `a folder of an earlier run that cannot be listed fails alone`() {
+        source.addFolder("/s1", source.addFile("/s1/a.txt", "a"))
+        source.addFolder("/s2", source.addFile("/s2/b.txt", "b"))
+        val exportFolder = destination.addDirectory(destination.root, "export")
+        destination.unlistable += destination.addDirectory(exportFolder, "s1")
+
+        writer.exportInto(exportFolder, listOf(source.file("/s1"), source.file("/s2")))
+
+        assertEquals(setOf("export/s2/b.txt=b"), destination.files())
+        assertEquals(1, writer.failedCount)
     }
 
     @Test
@@ -231,6 +267,7 @@ class ExportTreeWriterTest {
         private val nodes = linkedMapOf<String, Node>()
         private var nextDocument = 0
         val failingWrites = mutableSetOf<String>()
+        val unlistable = mutableSetOf<String>()
         var listings = 0
         val root = add(null, "", isDirectory = true)
 
@@ -265,14 +302,26 @@ class ExportTreeWriterTest {
 
         override fun children(directory: String): List<ExportDestination.Entry> {
             listings++
+            if (directory in unlistable) throw IllegalArgumentException("Missing file $directory")
             return nodes.filterValues { it.parent == directory }.map { (document, node) -> entryOf(document, node) }
         }
 
         override fun entry(document: String): ExportDestination.Entry? = nodes[document]?.let { entryOf(document, it) }
 
-        override fun createDirectory(parent: String, name: String): String = add(parent, name, isDirectory = true)
+        override fun createDirectory(parent: String, name: String): String = add(parent, storedName(parent, name), isDirectory = true)
 
-        override fun createFile(parent: String, mimeType: String, name: String): String = add(parent, name, isDirectory = false)
+        override fun createFile(parent: String, name: String): String = add(parent, storedName(parent, name), isDirectory = false)
+
+        // What the external storage provider does with a requested name: characters a FAT file
+        // system does not allow become "_", and a name that is taken gets a number.
+        private fun storedName(parent: String, requested: String): String {
+            val valid = requested.map { if (it in "\"*/:<>?\\|") '_' else it }.joinToString("")
+            val taken = nodes.values.filter { it.parent == parent }.map { it.name.lowercase() }.toSet()
+            if (valid.lowercase() !in taken) return valid
+            val base = valid.substringBeforeLast('.')
+            val extension = valid.removePrefix(base)
+            return generateSequence(1) { it + 1 }.map { "$base ($it)$extension" }.first { it.lowercase() !in taken }
+        }
 
         override fun openOutput(document: String): OutputStream {
             val node = nodes.getValue(document)

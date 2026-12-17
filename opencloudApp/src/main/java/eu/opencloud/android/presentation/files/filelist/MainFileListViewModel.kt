@@ -152,6 +152,9 @@ class MainFileListViewModel(
     private val _openInWebFlow = MutableStateFlow<Event<UIResult<String>>?>(null)
     val openInWebFlow: StateFlow<Event<UIResult<String>>?> = _openInWebFlow
 
+    private val _exportToDeviceFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exportToDeviceFailed: SharedFlow<Unit> = _exportToDeviceFailed
+
     private val _menuOptions: MutableSharedFlow<List<FileMenuOption>> = MutableSharedFlow()
     val menuOptions: SharedFlow<List<FileMenuOption>> = _menuOptions
 
@@ -388,12 +391,16 @@ class MainFileListViewModel(
      */
     fun exportFilesToDevice(exportJobId: String, targetFolderTreeUri: String) {
         CoroutineScope(coroutinesDispatcherProvider.io).launch {
-            exportFilesToDeviceUseCase(
+            val result = exportFilesToDeviceUseCase(
                 ExportFilesToDeviceUseCase.Params(
                     exportJobId = exportJobId,
                     targetFolderTreeUri = targetFolderTreeUri,
                 )
             )
+            result.getThrowableOrNull()?.let { throwable ->
+                Timber.e(throwable, "Could not start the export $exportJobId")
+                _exportToDeviceFailed.tryEmit(Unit)
+            }
         }
     }
 

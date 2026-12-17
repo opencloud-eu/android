@@ -92,7 +92,7 @@ class ExportFilesToDeviceWorker(
 
     private lateinit var account: Account
     private lateinit var activeExportJob: OCExportJob
-    private val listedFolders = mutableMapOf<RemoteFolderKey, List<OCFile>>()
+    private val remoteFolders = RemoteFolderListings(::listRemoteFolderOnce)
     private val temporaryDownloadRoots = mutableSetOf<File>()
     private val downloadSessionToken = UUID.randomUUID().toString()
     private var failedCount = 0
@@ -227,8 +227,7 @@ class ExportFilesToDeviceWorker(
     private fun saveActiveExportJob() {
         // A job that is gone was removed together with its account, writing it again would leave
         // it behind forever.
-        if (exportJobRepository.getExportJobById(activeExportJob.id) == null) return
-        exportJobRepository.saveExportJob(activeExportJob)
+        exportJobRepository.updateExportJobIfExists(activeExportJob)
     }
 
     private fun selectedItem(fileId: Long): OCFile? {
@@ -260,7 +259,7 @@ class ExportFilesToDeviceWorker(
     private fun currentRemoteFile(localFile: OCFile): OCFile? {
         val parentRemotePath = localFile.getParentRemotePath()
         val remoteChildren = try {
-            listRemoteFolder(parentRemotePath, localFile.spaceId)
+            remoteFolders.get(parentRemotePath, localFile.spaceId)
         } catch (throwable: Throwable) {
             Timber.w(
                 throwable,
@@ -281,10 +280,7 @@ class ExportFilesToDeviceWorker(
         return remoteFile.withLocalPropertiesFrom(localFile)
     }
 
-    private fun listRemoteFolder(remotePath: String, spaceId: String?): List<OCFile> {
-        val key = RemoteFolderKey(remotePath, spaceId)
-        listedFolders[key]?.let { return it }
-
+    private fun listRemoteFolderOnce(remotePath: String, spaceId: String?): List<OCFile> {
         val result = getRemoteFolderContentUseCase(
             GetRemoteFolderContentUseCase.Params(
                 remotePath = remotePath,
@@ -296,7 +292,7 @@ class ExportFilesToDeviceWorker(
             if (isRetryableRemoteFailure(throwable)) throw RetryableExportException(throwable)
             throw throwable
         }
-        return result.getDataOrNull().orEmpty().also { listedFolders[key] = it }
+        return result.getDataOrNull().orEmpty()
     }
 
     private fun OCFile.withLocalPropertiesFrom(localFile: OCFile): OCFile = apply {
@@ -339,7 +335,7 @@ class ExportFilesToDeviceWorker(
      * the folder is reported as failed instead of exported as an empty one.
      */
     private fun listFolderContentFromServer(folder: OCFile): List<OCFile> =
-        listRemoteFolder(folder.remotePath, folder.spaceId).map(::localStateFor)
+        remoteFolders.get(folder.remotePath, folder.spaceId).map(::localStateFor)
 
 
     /**
@@ -376,6 +372,10 @@ class ExportFilesToDeviceWorker(
                 GetWebDavUrlForSpaceUseCase.Params(accountName = account.name, spaceId = ocFile.spaceId)
             )
             val downloadOperation = DownloadRemoteFileOperation(ocFile.remotePath, temporalFolderPath, spaceWebDavUrl)
+            // A cancelled export would otherwise keep downloading until the file is complete.
+            downloadOperation.addDatatransferProgressListener { _, _, _, _ ->
+                if (isStopped) downloadOperation.cancel()
+            }
             executeRemoteOperation { downloadOperation.execute(getClient()) }
         } catch (throwable: Throwable) {
             if (isRetryableRemoteFailure(throwable)) throw RetryableExportException(throwable)
@@ -462,11 +462,6 @@ class ExportFilesToDeviceWorker(
     private data class ContentToExport(
         val path: String,
         val fileToDiscard: File?,
-    )
-
-    private data class RemoteFolderKey(
-        val remotePath: String,
-        val spaceId: String?,
     )
 
     private fun notificationId(salt: Int): Int =

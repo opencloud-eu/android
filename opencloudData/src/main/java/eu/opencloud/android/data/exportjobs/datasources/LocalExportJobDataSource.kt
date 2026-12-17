@@ -21,6 +21,7 @@ import eu.opencloud.android.domain.exportjobs.model.OCExportJob
 
 interface LocalExportJobDataSource {
     fun saveExportJob(exportJob: OCExportJob)
+    fun updateExportJobIfExists(exportJob: OCExportJob): Boolean
     fun getExportJobById(id: String): OCExportJob?
     fun getExportJobIdsForAccount(accountName: String): List<String>
     fun deleteExportJobById(id: String)

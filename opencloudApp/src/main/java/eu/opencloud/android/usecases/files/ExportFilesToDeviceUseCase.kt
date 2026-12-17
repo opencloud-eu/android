@@ -22,7 +22,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import eu.opencloud.android.domain.BaseUseCase
+import eu.opencloud.android.domain.BaseUseCaseWithResult
 import eu.opencloud.android.domain.exportjobs.ExportJobRepository
 import eu.opencloud.android.domain.exportjobs.model.OCExportJob
 import eu.opencloud.android.workers.ExportFilesToDeviceWorker
@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ExportFilesToDeviceUseCase(
     private val workManager: WorkManager,
     private val exportJobRepository: ExportJobRepository,
-) : BaseUseCase<Unit, ExportFilesToDeviceUseCase.Params>() {
+) : BaseUseCaseWithResult<Unit, ExportFilesToDeviceUseCase.Params>() {
 
     /**
      * Persists an unbounded selection before the external folder picker is launched.
@@ -106,8 +106,23 @@ class ExportFilesToDeviceUseCase(
 
         deleteAbandonedExportJobs(preparedJob.accountName)
 
-        exportJobRepository.saveExportJob(preparedJob.copy(targetFolderTreeUri = params.targetFolderTreeUri))
-        val exportJobId = params.exportJobId
+        try {
+            enqueueWork(preparedJob.copy(targetFolderTreeUri = params.targetFolderTreeUri))
+        } catch (throwable: Throwable) {
+            // A job that never got its work would wait for nothing until the next export collects it.
+            exportJobRepository.deleteExportJobById(params.exportJobId)
+            throw throwable
+        } finally {
+            LIVE_JOB_IDS.remove(params.exportJobId)
+        }
+    }
+
+    private fun enqueueWork(exportJob: OCExportJob) {
+        val exportJobId = exportJob.id
+        if (!exportJobRepository.updateExportJobIfExists(exportJob)) {
+            Timber.w("The export job $exportJobId was removed together with its account, nothing is enqueued")
+            return
+        }
 
         val inputData = workDataOf(
             ExportFilesToDeviceWorker.KEY_PARAM_EXPORT_JOB_ID to exportJobId,
@@ -115,7 +130,7 @@ class ExportFilesToDeviceUseCase(
 
         val exportWork = OneTimeWorkRequestBuilder<ExportFilesToDeviceWorker>()
             .setInputData(inputData)
-            .addTag(preparedJob.accountName)
+            .addTag(exportJob.accountName)
             // A bare numeric tag is the namespace of the transfer ids (see ClearFailedTransfersUseCase),
             // so the job id is prefixed to keep exports out of it.
             .addTag(EXPORT_JOB_TAG_PREFIX + exportJobId)
@@ -129,9 +144,8 @@ class ExportFilesToDeviceUseCase(
         val uniqueWorkName = EXPORT_WORK_NAME_PREFIX + exportJobId
         workManager.enqueueUniqueWork(uniqueWorkName, ExistingWorkPolicy.KEEP, exportWork)
         // In WorkManager 2.8.1 enqueueUniqueWork and getWorkInfosByTag go to the same serial task
-        // executor, so from here on deleteAbandonedExportJobs sees the work of this job.
-        LIVE_JOB_IDS.remove(exportJobId)
-        Timber.i("Export of ${preparedJob.fileIds.size} item(s) to a device folder has been enqueued as job $exportJobId.")
+        // executor, so once this returns deleteAbandonedExportJobs sees the work of this job.
+        Timber.i("Export of ${exportJob.fileIds.size} item(s) to a device folder has been enqueued as job $exportJobId.")
     }
 
     /**

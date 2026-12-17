@@ -28,8 +28,8 @@ import java.io.IOException
  * Everything below a folder this export created belongs to the export, so a document found there
  * was written by an earlier run of it that was stopped: a file of the size the server reports is
  * complete and kept, any other one is written again in place. That makes a run that starts over
- * cheap without any record of which files are done. Each destination folder is listed once, and
- * the names are kept in memory from there.
+ * cheap without any record of which files are done. A destination folder is listed at most once,
+ * one the export has just created not at all, and the names are kept in memory from there.
  */
 internal class ExportTreeWriter(
     private val destination: ExportDestination,
@@ -43,7 +43,11 @@ internal class ExportTreeWriter(
 
     /** Exports [items] into [directory], a folder this export created. */
     fun exportInto(directory: String, items: List<OCFile>) {
-        val existing = destination.children(directory).associateBy { it.name.lowercase() }
+        exportInto(directory, destination.children(directory), items)
+    }
+
+    private fun exportInto(directory: String, documents: List<ExportDestination.Entry>, items: List<OCFile>) {
+        val existing = documents.associateBy { it.name.lowercase() }
         // Names are given out from the server listing alone, so that a run that starts over
         // maps every item onto the document the earlier run used for it.
         val namesInUse = mutableSetOf<String>()
@@ -103,7 +107,20 @@ internal class ExportTreeWriter(
             return
         }
 
-        val directory = existing?.document ?: try {
+        if (existing != null) {
+            val documents = try {
+                destination.children(existing.document)
+            } catch (throwable: Throwable) {
+                if (isStopped()) return
+                Timber.e(throwable, "Could not list the folder an earlier run created for ${folder.remotePath}")
+                failedCount++
+                return
+            }
+            exportInto(existing.document, documents, children)
+            return
+        }
+
+        val directory = try {
             destination.createDirectory(parent, newName())?.also(onCreated)
         } catch (throwable: Throwable) {
             Timber.e(throwable, "Could not create the folder for ${folder.remotePath}")
@@ -112,7 +129,7 @@ internal class ExportTreeWriter(
             failedCount++
             return
         }
-        exportInto(directory, children)
+        exportInto(directory, emptyList(), children)
     }
 
     private fun exportFile(
@@ -129,7 +146,7 @@ internal class ExportTreeWriter(
             content = source.content(file)
             if (isStopped()) return
             val document = existing?.document
-                ?: destination.createFile(parent, file.mimeType.ifBlank { MIME_OCTET_STREAM }, newName())?.also(onCreated)
+                ?: destination.createFile(parent, newName())?.also(onCreated)
                 ?: throw IOException("Could not create a document for ${file.remotePath}")
             write(content.file, document)
             exportedCount++
@@ -175,7 +192,6 @@ internal class ExportTreeWriter(
     }
 
     private companion object {
-        const val MIME_OCTET_STREAM = "application/octet-stream"
         const val COPY_BUFFER_SIZE = 8 * 1024
     }
 }
