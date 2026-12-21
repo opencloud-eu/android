@@ -19,12 +19,14 @@ package eu.opencloud.android.usecases.files
 
 import androidx.annotation.VisibleForTesting
 import androidx.work.ExistingWorkPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import eu.opencloud.android.domain.BaseUseCaseWithResult
 import eu.opencloud.android.domain.exportjobs.ExportJobRepository
 import eu.opencloud.android.domain.exportjobs.model.OCExportJob
 import eu.opencloud.android.workers.ExportFilesToDeviceWorker
 import eu.opencloud.android.workers.ExportWork
+import kotlinx.coroutines.flow.Flow
 import timber.log.Timber
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -167,6 +169,8 @@ class ExportFilesToDeviceUseCase(
             exportJobRepository.deleteExportJobById(abandonedJobId)
         }
     }
+
+    fun exportWork(): Flow<List<WorkInfo>> = workManager.getWorkInfosByTagFlow(ExportWork.TAG)
 
     data class Params(
         val exportJobId: String,
