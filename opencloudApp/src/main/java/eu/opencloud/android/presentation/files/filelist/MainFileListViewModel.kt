@@ -24,6 +24,7 @@ package eu.opencloud.android.presentation.files.filelist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
 import eu.opencloud.android.R
 import eu.opencloud.android.data.providers.SharedPreferencesProvider
 import eu.opencloud.android.domain.appregistry.model.AppRegistryMimeType
@@ -55,9 +56,12 @@ import eu.opencloud.android.presentation.files.SortType.Companion.PREF_FILE_LIST
 import eu.opencloud.android.presentation.settings.advanced.SettingsAdvancedFragment.Companion.PREF_SHOW_HIDDEN_FILES
 import eu.opencloud.android.providers.ContextProvider
 import eu.opencloud.android.providers.CoroutinesDispatcherProvider
+import eu.opencloud.android.usecases.files.ExportFilesToDeviceUseCase
 import eu.opencloud.android.usecases.files.FilterFileMenuOptionsUseCase
 import eu.opencloud.android.usecases.synchronization.SynchronizeFolderUseCase
 import eu.opencloud.android.usecases.synchronization.SynchronizeFolderUseCase.SyncFolderMode.SYNC_CONTENTS
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,8 +74,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import kotlin.coroutines.cancellation.CancellationException
 import eu.opencloud.android.domain.files.usecases.SortType.Companion as SortTypeDomain
 
 class MainFileListViewModel(
@@ -90,6 +98,7 @@ class MainFileListViewModel(
     private val contextProvider: ContextProvider,
     private val coroutinesDispatcherProvider: CoroutinesDispatcherProvider,
     private val sharedPreferencesProvider: SharedPreferencesProvider,
+    private val exportFilesToDeviceUseCase: ExportFilesToDeviceUseCase,
     initialFolderToDisplay: OCFile,
     fileListOptionParam: FileListOption,
 ) : ViewModel() {
@@ -144,6 +153,9 @@ class MainFileListViewModel(
 
     private val _openInWebFlow = MutableStateFlow<Event<UIResult<String>>?>(null)
     val openInWebFlow: StateFlow<Event<UIResult<String>>?> = _openInWebFlow
+
+    private val _exportToDeviceFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exportToDeviceFailed: SharedFlow<Unit> = _exportToDeviceFailed
 
     private val _menuOptions: MutableSharedFlow<List<FileMenuOption>> = MutableSharedFlow()
     val menuOptions: SharedFlow<List<FileMenuOption>> = _menuOptions
@@ -324,6 +336,8 @@ class MainFileListViewModel(
                     shareViaLinkAllowed = shareViaLinkAllowed,
                     shareWithUsersAllowed = shareWithUsersAllowed,
                     sendAllowed = sendAllowed,
+                    // The file list is the only screen that handles the export action.
+                    exportAllowed = true,
                 )
             )
             if (isMultiselection) {
@@ -331,6 +345,79 @@ class MainFileListViewModel(
             } else {
                 _menuOptionsSingleFile.emit(result)
             }
+        }
+    }
+
+    /**
+     * Persists the selection before the external folder picker is launched. If the view disappears
+     * while the job is being written, the result cannot be handed to the picker anymore, so
+     * the newly created job is removed before cancellation is propagated.
+     */
+    suspend fun prepareExportToDevice(fileIds: List<Long>, accountName: String): String? {
+        var preparedJobId: String? = null
+        return try {
+            withContext(coroutinesDispatcherProvider.io) {
+                try {
+                    exportFilesToDeviceUseCase.prepareExport(accountName, fileIds)
+                        .also { preparedJobId = it }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (throwable: Throwable) {
+                    Timber.e(throwable, "Could not persist the pending export selection")
+                    null
+                }
+            }
+        } catch (cancellation: CancellationException) {
+            preparedJobId?.let { exportJobId ->
+                try {
+                    withContext(NonCancellable + coroutinesDispatcherProvider.io) {
+                        exportFilesToDeviceUseCase.discardPendingExport(exportJobId)
+                    }
+                } catch (throwable: Throwable) {
+                    Timber.e(throwable, "Could not discard the cancelled pending export $exportJobId")
+                }
+            }
+            throw cancellation
+        }
+    }
+
+    // Not dispatched, unlike its neighbours: the claim has to be in place before the picker
+    // result arrives, and it only writes to memory.
+    fun retainPendingExport(exportJobId: String) {
+        exportFilesToDeviceUseCase.retainPendingExport(exportJobId)
+    }
+
+    /**
+     * Attaches the selected folder and enqueues the prepared export. This outlives
+     * the ViewModel: the picker can return while its Activity is already finishing.
+     */
+    fun exportFilesToDevice(exportJobId: String, targetFolderTreeUri: String) {
+        CoroutineScope(coroutinesDispatcherProvider.io).launch {
+            val result = exportFilesToDeviceUseCase(
+                ExportFilesToDeviceUseCase.Params(
+                    exportJobId = exportJobId,
+                    targetFolderTreeUri = targetFolderTreeUri,
+                )
+            )
+            result.getThrowableOrNull()?.let { throwable ->
+                Timber.e(throwable, "Could not start the export $exportJobId")
+                _exportToDeviceFailed.tryEmit(Unit)
+            }
+        }
+    }
+
+    /**
+     * Reports the exports that finish while the file list is shown, for users who did not allow
+     * the app to post notifications.
+     */
+    fun finishedExports(): Flow<WorkInfo.State> =
+        exportFilesToDeviceUseCase.exportWork().transform { works ->
+            finishedExportWork.newlyFinished(works)?.let { emit(it) }
+        }
+
+    fun discardPendingExport(exportJobId: String) {
+        CoroutineScope(coroutinesDispatcherProvider.io).launch {
+            exportFilesToDeviceUseCase.discardPendingExport(exportJobId)
         }
     }
 
@@ -456,6 +543,10 @@ class MainFileListViewModel(
 
     companion object {
         private const val RECYCLER_VIEW_PREFERRED = "RECYCLER_VIEW_PREFERRED"
+
+        // One for the whole app: the folder picker shows a file list of its own, and every export
+        // is reported once.
+        private val finishedExportWork = FinishedExports()
     }
 }
 
