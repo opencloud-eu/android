@@ -26,6 +26,7 @@
 package eu.opencloud.android.presentation.files.filelist
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -43,6 +44,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ActionMode
@@ -54,8 +56,10 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
+import androidx.work.WorkInfo
 import coil.load
 import com.bumptech.glide.Glide
 import com.getbase.floatingactionbutton.AddFloatingActionButton
@@ -125,7 +129,9 @@ import eu.opencloud.android.ui.activity.FolderPickerActivity
 import eu.opencloud.android.utils.DisplayUtils
 import eu.opencloud.android.utils.MimetypeIconUtil
 import eu.opencloud.android.utils.PreferenceUtils
+import eu.opencloud.android.workers.ExportWork
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toPath
 import org.koin.androidx.viewmodel.ext.android.sharedViewModel
@@ -188,6 +194,37 @@ class MainFileListFragment : Fragment(),
 
     private var menu: Menu? = null
     private var checkedFiles: List<OCFile> = emptyList()
+
+    // The unbounded selection itself is stored as an export job before the external picker is
+    // opened. Only its id is kept in Fragment state while the picker outlives this process.
+    private var pendingExportJobId: String? = null
+    private var isPreparingExport = false
+
+    private val exportToDeviceFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            val exportJobId = pendingExportJobId
+            clearPendingExport()
+            if (exportJobId != null) {
+                if (treeUri == null) {
+                    mainFileListViewModel.discardPendingExport(exportJobId)
+                } else {
+                    val permissionTaken = runCatching {
+                        requireContext().contentResolver.takePersistableUriPermission(
+                            treeUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        )
+                    }.onFailure {
+                        Timber.e(it, "Could not retain access to the selected export folder")
+                    }.isSuccess
+
+                    if (permissionTaken) {
+                        mainFileListViewModel.exportFilesToDevice(exportJobId, treeUri.toString())
+                    } else {
+                        mainFileListViewModel.discardPendingExport(exportJobId)
+                    }
+                }
+            }
+        }
     private var filesToRemove: List<OCFile> = emptyList()
     private var fileSingleFile: OCFile? = null
     private var fileOptionsBottomSheetSingleFileLayout: LinearLayout? = null
@@ -321,6 +358,23 @@ class MainFileListFragment : Fragment(),
         }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.let { savedState ->
+            pendingExportJobId = savedState.getString(KEY_PENDING_EXPORT_JOB_ID)
+            // The picker outlives this process, so the restored selection is claimed again before
+            // anything else of this account can collect it.
+            pendingExportJobId?.let { mainFileListViewModel.retainPendingExport(it) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // The SAF folder picker is another app, this fragment may be recreated while it is shown.
+        pendingExportJobId?.let { outState.putString(KEY_PENDING_EXPORT_JOB_ID, it) }
+            ?: outState.remove(KEY_PENDING_EXPORT_JOB_ID)
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
@@ -347,6 +401,51 @@ class MainFileListFragment : Fragment(),
                 )
             )
         }
+    }
+
+    /**
+     * Persists what has to be exported and only then asks the user for the destination folder.
+     * The selection is consumed once the picker returns, see [exportToDeviceFolderLauncher].
+     */
+    private fun startExportToDeviceFolder(files: List<OCFile>) {
+        val accountName = files.firstOrNull()?.owner
+        val fileIds = files.mapNotNull { it.id }
+        if (accountName == null || fileIds.isEmpty()) {
+            Timber.e("Nothing that could be exported was selected")
+            return
+        }
+        if (pendingExportJobId != null || isPreparingExport) {
+            Timber.w("An export selection is already waiting for a device folder")
+            return
+        }
+
+        isPreparingExport = true
+        viewLifecycleOwner.lifecycleScope.launch {
+            val exportJobId = try {
+                mainFileListViewModel.prepareExportToDevice(fileIds, accountName)
+            } finally {
+                isPreparingExport = false
+            }
+            if (exportJobId == null) {
+                Timber.e("The export selection could not be persisted")
+                showMessageInSnackbar(getString(R.string.export_files_could_not_start))
+                return@launch
+            }
+            pendingExportJobId = exportJobId
+            try {
+                exportToDeviceFolderLauncher.launch(null)
+            } catch (exception: ActivityNotFoundException) {
+                // Some Android TV, Go and managed devices come without a folder picker.
+                Timber.e(exception, "No app can pick a device folder")
+                clearPendingExport()
+                mainFileListViewModel.discardPendingExport(exportJobId)
+                showMessageInSnackbar(getString(R.string.export_files_no_folder_picker))
+            }
+        }
+    }
+
+    private fun clearPendingExport() {
+        pendingExportJobId = null
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -485,6 +584,12 @@ class MainFileListFragment : Fragment(),
         // Observe the file list UI state
         observeFileListUiState()
 
+        // Observe an export to a device folder that could not be started
+        observeExportToDeviceFailed()
+
+        // Observe the exports that finish while the list is shown
+        observeFinishedExports()
+
         /* FileOperationsViewModel observables */
         // Observe the refresh folder operation
         observeRefreshFolder()
@@ -573,6 +678,20 @@ class MainFileListFragment : Fragment(),
                 mainFileListViewModel.resetOpenInWebFlow()
                 currentDefaultApplication = null
             }
+        }
+    }
+
+    private fun observeExportToDeviceFailed() {
+        collectLatestLifecycleFlow(mainFileListViewModel.exportToDeviceFailed) {
+            showMessageInSnackbar(getString(R.string.export_files_could_not_start))
+        }
+    }
+
+    private fun observeFinishedExports() {
+        collectLatestLifecycleFlow(mainFileListViewModel.finishedExports()) { state ->
+            if (ExportWork.notifiesResult(requireContext())) return@collectLatestLifecycleFlow
+            val message = if (state == WorkInfo.State.SUCCEEDED) R.string.export_files_succeeded_ticker else R.string.export_files_failed_ticker
+            showMessageInSnackbar(getString(message))
         }
     }
 
@@ -721,6 +840,10 @@ class MainFileListFragment : Fragment(),
                         } else {
                             fileActions?.sendDownloadedFile(file)
                         }
+                    }
+
+                    FileMenuOption.EXPORT -> {
+                        startExportToDeviceFolder(listOf(file))
                     }
 
                     FileMenuOption.SET_AV_OFFLINE -> {
@@ -1520,6 +1643,11 @@ class MainFileListFragment : Fragment(),
                 true
             }
 
+            R.id.action_export_file -> {
+                startExportToDeviceFolder(checkedFiles)
+                true
+            }
+
             R.id.action_move -> {
                 val action = Intent(activity, FolderPickerActivity::class.java)
                 action.putParcelableArrayListExtra(FolderPickerActivity.EXTRA_FILES, checkedFiles)
@@ -1666,6 +1794,8 @@ class MainFileListFragment : Fragment(),
         private const val DIALOG_ADD_TO_HOME_SCREEN = "DIALOG_ADD_TO_HOME_SCREEN"
 
         private const val FILE_DOCXF_EXTENSION = "docxf"
+
+        private const val KEY_PENDING_EXPORT_JOB_ID = "KEY_PENDING_EXPORT_JOB_ID"
 
         @JvmStatic
         fun newInstance(

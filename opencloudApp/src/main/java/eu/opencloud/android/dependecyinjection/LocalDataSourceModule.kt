@@ -32,6 +32,8 @@ import eu.opencloud.android.data.authentication.datasources.LocalAuthenticationD
 import eu.opencloud.android.data.authentication.datasources.implementation.OCLocalAuthenticationDataSource
 import eu.opencloud.android.data.capabilities.datasources.LocalCapabilitiesDataSource
 import eu.opencloud.android.data.capabilities.datasources.implementation.OCLocalCapabilitiesDataSource
+import eu.opencloud.android.data.exportjobs.datasources.LocalExportJobDataSource
+import eu.opencloud.android.data.exportjobs.datasources.implementation.OCLocalExportJobDataSource
 import eu.opencloud.android.data.files.datasources.LocalFileDataSource
 import eu.opencloud.android.data.files.datasources.implementation.OCLocalFileDataSource
 import eu.opencloud.android.data.folderbackup.datasources.LocalFolderBackupDataSource
@@ -53,6 +55,7 @@ import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
+import java.io.File
 
 val localDataSourceModule = module {
     single { AccountManager.get(androidContext()) }
@@ -73,6 +76,10 @@ val localDataSourceModule = module {
     factoryOf(::OCLocalFolderBackupDataSource) bind LocalFolderBackupDataSource::class
     factoryOf(::OCLocalAppRegistryDataSource) bind LocalAppRegistryDataSource::class
     factoryOf(::OCLocalCapabilitiesDataSource) bind LocalCapabilitiesDataSource::class
+    // One instance, so that its lock covers every job file.
+    single<LocalExportJobDataSource> {
+        OCLocalExportJobDataSource(File(androidContext().filesDir, OCLocalExportJobDataSource.EXPORT_JOBS_FOLDER))
+    }
     factoryOf(::OCLocalFileDataSource) bind LocalFileDataSource::class
     factoryOf(::OCLocalShareDataSource) bind LocalShareDataSource::class
     factoryOf(::OCLocalSpacesDataSource) bind LocalSpacesDataSource::class

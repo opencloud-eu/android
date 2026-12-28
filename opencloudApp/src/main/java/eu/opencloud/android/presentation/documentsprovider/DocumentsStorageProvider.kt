@@ -708,7 +708,8 @@ class DocumentsStorageProvider : DocumentsProvider() {
                 if (!waitOrGetCancelled(signal)) {
                     return false
                 }
-                val workInfo = workManager.getWorkInfoById(workerId).get()
+                // WorkManager drops finished work after a while.
+                val workInfo = workManager.getWorkInfoById(workerId).get() ?: return getFileByIdOrException(fileId).isAvailableLocally
                 Timber.d("Download worker $workerId state: ${workInfo.state}")
                 when (workInfo.state) {
                     WorkInfo.State.SUCCEEDED -> return true
