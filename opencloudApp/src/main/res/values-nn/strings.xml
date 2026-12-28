@@ -676,6 +676,7 @@
     <string name="share_via_link_empty_password">Passordet er tomt.</string>
     <string name="private_link_info">Privat lenkje: Berre dei som har tilgang til fila/mappa, kan bruke henne. Bruk henne som ei fast lenkje for deg sjølv eller for å vise andre til filer i delingar.</string>
     <string name="file_private_link_error">Privat lenkje er ikkje tilgjengeleg for denne fila.</string>
+    <string name="vault_link_unavailable">Dette krypterte kvelvet kan berre opnast i nettlesaren, men det finst inga lenkje til det.</string>
     <string name="download_notification_channel_name">Nedlastingar</string>
     <string name="download_notification_channel_description">Sjå filnamnet og framdrifta for nedlastinga.</string>
     <string name="upload_notification_channel_name">Opplastingar</string>

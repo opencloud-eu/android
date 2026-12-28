@@ -676,6 +676,7 @@
     <string name="share_via_link_empty_password">Lösenordet är tomt.</string>
     <string name="private_link_info">Privat länk: endast personer som har åtkomst till filen/mappen kan använda den. Använd den som en permanent länk för dig själv eller för att hänvisa andra till filer inom delningar.</string>
     <string name="file_private_link_error">Privat länk är inte tillgänglig för den här filen.</string>
+    <string name="vault_link_unavailable">Det här krypterade valvet kan bara öppnas i webbläsaren, men det finns ingen länk till det.</string>
     <string name="download_notification_channel_name">Nedladdningar</string>
     <string name="download_notification_channel_description">Visa nedladdningsfilens namn och förlopp.</string>
     <string name="upload_notification_channel_name">Uppladdningar</string>
