@@ -88,30 +88,34 @@ class OCFileLoggingTree(
     }
 
     override fun createStackElementTag(element: StackTraceElement): String {
+        // R8 removes the file names in release builds, the class name can be retraced with the mapping.txt
+        val fileName = element.fileName ?: element.className
+        val fileBaseName = element.fileName.orEmpty().takeWhile { it != '.' }
+
         if (newLogcat) {
             method = String.format(
                 Locale.US,
                 "%s.%s()",
                 // method is fully qualified only when class differs on filename otherwise it can be cropped on long lambda expressions
-                super.createStackElementTag(element)?.replaceFirst(element.fileName.takeWhile { it != '.' }, ""),
+                super.createStackElementTag(element)?.replaceFirst(fileBaseName, ""),
                 element.methodName
             )
 
             codeIdentifier = String.format(
                 Locale.US,
                 "(%s:%d)",
-                element.fileName,
+                fileName,
                 element.lineNumber // format ensures line numbers have at least 3 places to align consecutive output from the same file
             )
-            return "(${element.fileName}:${element.lineNumber})"
+            return "($fileName:${element.lineNumber})"
         } else {
             return String.format(
                 Locale.US,
                 "(%s:%d) %s.%s()",
-                element.fileName,
+                fileName,
                 element.lineNumber, // format ensures line numbers have at least 3 places to align consecutive output from the same file
                 // method is fully qualified only when class differs on filename otherwise it can be cropped on long lambda expressions
-                super.createStackElementTag(element)?.replaceFirst(element.fileName.takeWhile { it != '.' }, ""),
+                super.createStackElementTag(element)?.replaceFirst(fileBaseName, ""),
                 element.methodName
             )
         }
