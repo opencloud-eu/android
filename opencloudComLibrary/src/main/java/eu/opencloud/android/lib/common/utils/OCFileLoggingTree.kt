@@ -88,30 +88,35 @@ class OCFileLoggingTree(
     }
 
     override fun createStackElementTag(element: StackTraceElement): String {
+        // R8 removes the file names in release builds, or replaces them with the ID of the mapping.txt
+        val sourceFile = element.fileName?.takeUnless { it.startsWith(R8_MAP_ID_PREFIX) }
+        val fileName = sourceFile ?: element.className
+        val fileBaseName = sourceFile.orEmpty().takeWhile { it != '.' }
+
         if (newLogcat) {
             method = String.format(
                 Locale.US,
                 "%s.%s()",
                 // method is fully qualified only when class differs on filename otherwise it can be cropped on long lambda expressions
-                super.createStackElementTag(element)?.replaceFirst(element.fileName.takeWhile { it != '.' }, ""),
+                super.createStackElementTag(element)?.replaceFirst(fileBaseName, ""),
                 element.methodName
             )
 
             codeIdentifier = String.format(
                 Locale.US,
                 "(%s:%d)",
-                element.fileName,
+                fileName,
                 element.lineNumber // format ensures line numbers have at least 3 places to align consecutive output from the same file
             )
-            return "(${element.fileName}:${element.lineNumber})"
+            return "($fileName:${element.lineNumber})"
         } else {
             return String.format(
                 Locale.US,
                 "(%s:%d) %s.%s()",
-                element.fileName,
+                fileName,
                 element.lineNumber, // format ensures line numbers have at least 3 places to align consecutive output from the same file
                 // method is fully qualified only when class differs on filename otherwise it can be cropped on long lambda expressions
-                super.createStackElementTag(element)?.replaceFirst(element.fileName.takeWhile { it != '.' }, ""),
+                super.createStackElementTag(element)?.replaceFirst(fileBaseName, ""),
                 element.methodName
             )
         }
@@ -160,6 +165,7 @@ class OCFileLoggingTree(
     companion object {
 
         private val LOG_TAG = OCFileLoggingTree::class.java.simpleName
+        private const val R8_MAP_ID_PREFIX = "r8-map-id-"
         private const val LOG_FILE_TIME_FORMAT = "yyyy-MM-dd_HH.mm.ss"
         private const val LOG_FILE_DAY_FORMAT = "dd"
         private const val LOG_MESSAGE_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss:SSS"

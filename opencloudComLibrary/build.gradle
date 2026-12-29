@@ -11,6 +11,9 @@ dependencies {
         // into the production classpath and pins the androidTest classpath to
         // "strictly 4.7" via AGP consistent resolution, breaking androidx.test (junit 4.13.2).
         exclude group: 'junit', module: 'junit'
+        // Android has its own org.xmlpull.v1 classes and always uses them. R8 fails when a library
+        // brings them a second time.
+        exclude group: 'org.ogce', module: 'xpp3'
     }
 
     // Androidx
