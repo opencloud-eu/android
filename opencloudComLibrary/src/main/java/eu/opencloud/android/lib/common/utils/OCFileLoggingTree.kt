@@ -88,9 +88,10 @@ class OCFileLoggingTree(
     }
 
     override fun createStackElementTag(element: StackTraceElement): String {
-        // R8 removes the file names in release builds, the class name can be retraced with the mapping.txt
-        val fileName = element.fileName ?: element.className
-        val fileBaseName = element.fileName.orEmpty().takeWhile { it != '.' }
+        // R8 removes the file names in release builds, or replaces them with the ID of the mapping.txt
+        val sourceFile = element.fileName?.takeUnless { it.startsWith(R8_MAP_ID_PREFIX) }
+        val fileName = sourceFile ?: element.className
+        val fileBaseName = sourceFile.orEmpty().takeWhile { it != '.' }
 
         if (newLogcat) {
             method = String.format(
@@ -164,6 +165,7 @@ class OCFileLoggingTree(
     companion object {
 
         private val LOG_TAG = OCFileLoggingTree::class.java.simpleName
+        private const val R8_MAP_ID_PREFIX = "r8-map-id-"
         private const val LOG_FILE_TIME_FORMAT = "yyyy-MM-dd_HH.mm.ss"
         private const val LOG_FILE_DAY_FORMAT = "dd"
         private const val LOG_MESSAGE_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss:SSS"

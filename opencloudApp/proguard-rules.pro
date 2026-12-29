@@ -1,14 +1,16 @@
 # R8 rules for the release build.
-# Do not add -dontobfuscate: Google Play requires at least 25 % obfuscated, optimized and shrunk code.
 
-# Keep line numbers, so that stack traces can be retraced with the mapping.txt of the release
+# Only shrink and optimize. OpenCloud is open source, so obfuscation has no benefit, and without it logs and stack
+# traces stay readable. Google Play requires 25 % obfuscation only for apps with at least 10 MB of uncompressed DEX code.
+-dontobfuscate
+
+# Keep line numbers for logs and stack traces
 -keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
 
 # Serialized by Moshi with reflection (KotlinJsonAdapterFactory), the property names are the JSON keys.
 # LogInterceptor: HTTP logs
 -keep class eu.opencloud.android.lib.common.http.logging.** { *; }
-# OCLocalAppRegistryDataSource: the JSON is stored in the database, so the names must not change between releases
+# OCLocalAppRegistryDataSource: the JSON is stored in the database, so the names must stay the same
 -keep class eu.opencloud.android.domain.appregistry.model.AppRegistryProvider { *; }
 
 # Referenced by name with app:fragment in res/xml/settings.xml, R8 does not see these references

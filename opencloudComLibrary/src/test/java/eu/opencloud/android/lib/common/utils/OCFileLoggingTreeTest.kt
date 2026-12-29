@@ -26,6 +26,14 @@ class OCFileLoggingTreeTest {
         assertEquals("(wc.a:26) a.o()", createTag(element, newLogcat = false))
     }
 
+    @Test
+    fun `tag has the class name when R8 replaced the file name with the mapping ID`() {
+        val element = StackTraceElement("eu.opencloud.android.MainApp", "onCreate", "r8-map-id-2dca15a8", 42)
+
+        assertEquals("(eu.opencloud.android.MainApp:42)", createTag(element, newLogcat = true))
+        assertEquals("(eu.opencloud.android.MainApp:42) MainApp.onCreate()", createTag(element, newLogcat = false))
+    }
+
     // createStackElementTag is protected
     private fun createTag(element: StackTraceElement, newLogcat: Boolean): Any? =
         OCFileLoggingTree::class.java.getDeclaredMethod("createStackElementTag", StackTraceElement::class.java)
