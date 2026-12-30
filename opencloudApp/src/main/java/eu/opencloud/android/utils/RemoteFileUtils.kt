@@ -21,10 +21,27 @@
 
 package eu.opencloud.android.utils
 
+import eu.opencloud.android.data.executeRemoteOperation
 import eu.opencloud.android.lib.common.OpenCloudClient
+import eu.opencloud.android.lib.common.operations.RemoteOperationResult.ResultCode
 import eu.opencloud.android.lib.resources.files.CheckPathExistenceRemoteOperation
+import eu.opencloud.android.lib.resources.files.ReadRemoteFileOperation
+import eu.opencloud.android.lib.resources.files.RemoteFile
 
 object RemoteFileUtils {
+    /** What a retried upload looks like on the server if an earlier attempt already delivered it. */
+    data class EarlierCopy(val size: Long, val sha1Hex: String)
+
+    /**
+     * @param alreadyUploaded true if [path] holds the bytes of an earlier attempt of this same upload
+     * @param etag ETag of that copy, only meaningful when [alreadyUploaded]
+     */
+    data class RemotePathResolution(
+        val path: String,
+        val alreadyUploaded: Boolean = false,
+        val etag: String = "",
+    )
+
     /**
      * Checks if remotePath does not exist in the server and returns it, or adds
      * a suffix to it in order to avoid the server file is overwritten.
@@ -38,50 +55,64 @@ object RemoteFileUtils {
         remotePath: String,
         spaceWebDavUrl: String? = null,
         isUserLogged: Boolean,
-    ): String {
-        var checkExistsFile = existsFile(
-            openCloudClient = openCloudClient,
-            remotePath = remotePath,
-            spaceWebDavUrl = spaceWebDavUrl,
-            isUserLogged = isUserLogged,
-        )
-        if (!checkExistsFile) {
-            return remotePath
-        }
+    ): String = resolveRemotePath(
+        openCloudClient = openCloudClient,
+        remotePath = remotePath,
+        spaceWebDavUrl = spaceWebDavUrl,
+        isUserLogged = isUserLogged,
+        earlierCopy = null,
+    ).path
+
+    /**
+     * Like [getAvailableRemotePath], for an upload that may have been attempted before. A response lost
+     * after the server stored the file leaves that file behind, and renaming around it would upload the
+     * same bytes a second time. When [earlierCopy] is given, a candidate that already holds exactly those
+     * bytes is reported as the finished upload instead of being skipped.
+     */
+    fun resolveRemotePath(
+        openCloudClient: OpenCloudClient,
+        remotePath: String,
+        spaceWebDavUrl: String? = null,
+        isUserLogged: Boolean,
+        earlierCopy: EarlierCopy?,
+        readFile: (String) -> RemoteFile? = { path -> readRemoteFile(openCloudClient, path, spaceWebDavUrl) },
+    ): RemotePathResolution {
         val pos = remotePath.lastIndexOf(".")
-        var suffix: String
-        var extension = ""
-        if (pos >= 0) {
-            extension = remotePath.substring(pos + 1)
-            remotePath.apply {
-                substring(0, pos)
-            }
+
+        fun candidate(count: Int): String = when {
+            count == 0 -> remotePath
+            pos >= 0 -> "${remotePath.substringBeforeLast('.', "")} ($count).${remotePath.substring(pos + 1)}"
+            else -> "$remotePath ($count)"
         }
-        var count = 1
-        do {
-            suffix = " ($count)"
-            checkExistsFile = if (pos >= 0) {
-                existsFile(
-                    openCloudClient = openCloudClient,
-                    remotePath = "${remotePath.substringBeforeLast('.', "")}$suffix.$extension",
-                    spaceWebDavUrl = spaceWebDavUrl,
-                    isUserLogged = isUserLogged,
-                )
-            } else {
-                existsFile(
-                    openCloudClient = openCloudClient,
-                    remotePath = remotePath + suffix,
-                    spaceWebDavUrl = spaceWebDavUrl,
-                    isUserLogged = isUserLogged,
-                )
+
+        var count = 0
+        while (true) {
+            val path = candidate(count)
+            val exists = existsFile(
+                openCloudClient = openCloudClient,
+                remotePath = path,
+                spaceWebDavUrl = spaceWebDavUrl,
+                isUserLogged = isUserLogged,
+            )
+            if (!exists) return RemotePathResolution(path)
+            if (earlierCopy != null) {
+                val file = readFile(path)
+                if (file != null && file.isCopyOf(earlierCopy)) {
+                    return RemotePathResolution(path, alreadyUploaded = true, etag = file.etag.orEmpty())
+                }
             }
             count++
-        } while (checkExistsFile)
-        return if (pos >= 0) {
-            "${remotePath.substringBeforeLast('.', "")}$suffix.$extension"
-        } else {
-            remotePath + suffix
         }
+    }
+
+    private fun RemoteFile.isCopyOf(copy: EarlierCopy): Boolean =
+        length == copy.size && checksums.any { it.equals("SHA1:${copy.sha1Hex}", ignoreCase = true) }
+
+    private fun readRemoteFile(client: OpenCloudClient, remotePath: String, spaceWebDavUrl: String?): RemoteFile? {
+        val result = ReadRemoteFileOperation(remotePath = remotePath, spaceWebDavUrl = spaceWebDavUrl).execute(client)
+        // Gone between the existence check and now: nothing to compare with.
+        if (result.code == ResultCode.FILE_NOT_FOUND) return null
+        return executeRemoteOperation { result }
     }
 
     private fun existsFile(
@@ -96,6 +127,8 @@ object RemoteFileUtils {
                 isUserLoggedIn = isUserLogged,
                 spaceWebDavUrl = spaceWebDavUrl,
             )
-        return existsOperation.execute(openCloudClient).isSuccess
+        val result = existsOperation.execute(openCloudClient)
+        if (result.code == ResultCode.FILE_NOT_FOUND) return false
+        return executeRemoteOperation { result }
     }
 }
